@@ -513,6 +513,12 @@
       "verify_jwt": false,
       "import_map": "./functions/plan-schedule/deno.json",
       "entrypoint": "./functions/plan-schedule/index.ts"
+    },
+    "daily-brief": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/daily-brief/deno.json",
+      "entrypoint": "./functions/daily-brief/index.ts"
     }
   }
 }

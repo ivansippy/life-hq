@@ -6,6 +6,7 @@ import MoneyCard from '../components/MoneyCard'
 import NextTripCard from '../components/NextTripCard'
 import DeliverablesCard from '../components/DeliverablesCard'
 import PlanButton from '../components/PlanButton'
+import BriefCard from '../components/BriefCard'
 
 type Task = {
   id: string
@@ -52,6 +53,7 @@ export default function Today() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Today</h1>
+      <BriefCard today={today} /> 
 
       <WorkoutCard date={today} />
 
