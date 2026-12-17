@@ -25,7 +25,7 @@ export default function App() {
   }, [])
 
   if (loading) return null
-    if (!session) return <Login />
+  if (!session) return <Login />
 
   return (
     <BrowserRouter>
