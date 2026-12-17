@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useToday } from '../lib/useToday'
+import { useToday } from '../lib/UseToday'
 import { supabase } from '../lib/supabase'
 import { money, localDate } from '../lib/format'
 import { monthRange } from '../lib/dates'

@@ -9,6 +9,7 @@ import Money from './pages/Money'
 import Sponsors from './pages/Sponsors'
 import Trips from './pages/Trips'
 import Settings from './pages/Settings'
+import Work from './pages/Work'
 
 
 
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="sponsors" element={<Sponsors />} />
           <Route path="trips" element={<Trips />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="work" element={<Work />} />
         </Route>
       </Routes>
     </BrowserRouter>

@@ -22,3 +22,8 @@ export function addDays(date: string, n: number) {
 export function daysBetween(a: string, b: string) {
   return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000)
 }
+
+
+export function shortDate(date: string) {
+  return parse(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}

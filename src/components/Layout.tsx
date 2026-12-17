@@ -5,6 +5,7 @@ import Crash from './Crash'
 
 const links = [
   { to: '/', label: 'Today' },
+  { to: '/work', label: 'Work' },
   { to: '/money', label: 'Money' },
   { to: '/sponsors', label: 'Sponsors' },
   { to: '/trips', label: 'Trips' },
