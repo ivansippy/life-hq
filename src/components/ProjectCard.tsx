@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
 import { shortDate, daysBetween } from '../lib/dates'
 import { useToday } from '../lib/useToday'
+import PlanWithClaude from './PlanWithClaude'
 
 export type ProjectTask = {
   id: string
@@ -32,6 +33,7 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
   const [est, setEst] = useState('1')
   const [due, setDue] = useState('')
   const [error, setError] = useState('')
+  const [planning, setPlanning] = useState(false)
 
   async function addTask(e: React.FormEvent) {
     e.preventDefault()
@@ -114,6 +116,17 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
           </li>
         ))}
         {project.tasks.length === 0 && <p className="text-sm text-zinc-500">Break this project into tasks.</p>}
+        {planning ? (
+  <PlanWithClaude
+    project={project}
+    onDone={() => { setPlanning(false); onChange() }}
+    onCancel={() => setPlanning(false)}
+  />
+) : (
+  <button onClick={() => setPlanning(true)} className="text-sm text-emerald-400">
+    Plan with Claude
+  </button>
+)}
       </ul>
 
       <form onSubmit={addTask} className="flex flex-wrap gap-2">

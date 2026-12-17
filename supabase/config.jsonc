@@ -501,6 +501,12 @@
       "verify_jwt": false,
       "import_map": "./functions/todays-workout/deno.json",
       "entrypoint": "./functions/todays-workout/index.ts"
+    },
+    "plan-project": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/plan-project/deno.json",
+      "entrypoint": "./functions/plan-project/index.ts"
     }
   }
 }
