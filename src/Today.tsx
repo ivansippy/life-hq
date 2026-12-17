@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
+import WorkoutCard from './WorkoutCard'
 
 type Task = { id: string; title: string; area: 'racing' | 'work'; done: boolean }
 
@@ -45,6 +46,7 @@ export default function Today() {
           <button onClick={() => supabase.auth.signOut()} className="text-sm text-zinc-500">
             Sign out
           </button>
+          <WorkoutCard date={today} />
         </header>
 
         <form onSubmit={add} className="flex gap-2">
