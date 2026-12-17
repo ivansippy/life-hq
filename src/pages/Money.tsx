@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useToday } from '../lib/UseToday'
 import { supabase } from '../lib/supabase'
 import { money, localDate } from '../lib/format'
 
@@ -17,12 +18,12 @@ type Entry = {
   date: string
 }
 
-function monthRange() {
-  const now = new Date()
+function monthRange(today: string) {
+  const d = new Date(today + 'T00:00')
   return {
-    start: localDate(new Date(now.getFullYear(), now.getMonth(), 1)),
-    end: localDate(new Date(now.getFullYear(), now.getMonth() + 1, 1)),
-    name: now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    start: localDate(new Date(d.getFullYear(), d.getMonth(), 1)),
+    end: localDate(new Date(d.getFullYear(), d.getMonth() + 1, 1)),
+    name: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
   }
 }
 
@@ -34,7 +35,8 @@ export default function Money() {
   const [memo, setMemo] = useState('')
   const [date, setDate] = useState(localDate())
   const [error, setError] = useState('')
-  const { start, end, name } = monthRange()
+  const today = useToday()
+  const { start, end, name } = monthRange(today)
 
   async function load() {
     const [inc, exp] = await Promise.all([

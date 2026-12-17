@@ -1,17 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import WorkoutCard from '../components/WorkoutCard'
+import { useToday } from '../lib/UseToday'
 
-type Task = { id: string; title: string; area: 'racing' | 'work'; done: boolean }
-
-const today = new Date().toLocaleDateString('en-CA')
+type Task = {
+  id: string
+  title: string
+  area: 'racing' | 'work'
+  done: boolean
+}
 
 export default function Today() {
+  const today = useToday()
   const [tasks, setTasks] = useState<Task[]>([])
   const [title, setTitle] = useState('')
   const [area, setArea] = useState<'racing' | 'work'>('work')
 
-  async function load() {
+  const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('tasks')
       .select('id, title, area, done')
@@ -19,9 +24,11 @@ export default function Today() {
       .order('created_at')
     if (error) console.error(error)
     else setTasks(data)
-  }
+  }, [today])
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+  }, [load])
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
@@ -44,12 +51,14 @@ export default function Today() {
 
       <form onSubmit={add} className="flex gap-2">
         <input
-          value={title} onChange={(e) => setTitle(e.target.value)}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
           placeholder="Add a to-do"
           className="flex-1 rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2"
         />
         <select
-          value={area} onChange={(e) => setArea(e.target.value as 'racing' | 'work')}
+          value={area}
+          onChange={(e) => setArea(e.target.value as 'racing' | 'work')}
           className="rounded-lg bg-zinc-900 border border-zinc-800 px-2"
         >
           <option value="work">Work</option>
@@ -59,16 +68,28 @@ export default function Today() {
 
       {(['racing', 'work'] as const).map((a) => (
         <section key={a}>
-          <h2 className="text-sm uppercase tracking-wide text-zinc-500 mb-2">{a}</h2>
+          <h2 className="text-sm uppercase tracking-wide text-zinc-500 mb-2">
+            {a}
+          </h2>
           <ul className="space-y-1">
-            {tasks.filter((t) => t.area === a).map((t) => (
-              <li key={t.id}>
-                <label className="flex items-center gap-3 rounded-lg bg-zinc-900 px-3 py-2 cursor-pointer">
-                  <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-                  <span className={t.done ? 'line-through text-zinc-500' : ''}>{t.title}</span>
-                </label>
-              </li>
-            ))}
+            {tasks
+              .filter((t) => t.area === a)
+              .map((t) => (
+                <li key={t.id}>
+                  <label className="flex items-center gap-3 rounded-lg bg-zinc-900 px-3 py-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={t.done}
+                      onChange={() => toggle(t)}
+                    />
+                    <span
+                      className={t.done ? 'line-through text-zinc-500' : ''}
+                    >
+                      {t.title}
+                    </span>
+                  </label>
+                </li>
+              ))}
           </ul>
         </section>
       ))}
