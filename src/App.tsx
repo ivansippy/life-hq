@@ -10,6 +10,7 @@ import Sponsors from './pages/Sponsors'
 import Trips from './pages/Trips'
 import Settings from './pages/Settings'
 import Work from './pages/Work'
+import OAuthConsent from './pages/OAuthConsent'
 
 
 
@@ -34,6 +35,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="oauth/consent" element={<OAuthConsent />} />
         <Route element={<Layout />}>
           <Route index element={<Today />} />
           <Route path="money" element={<Money />} />
