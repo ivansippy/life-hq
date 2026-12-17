@@ -4,6 +4,7 @@ import { getCaller } from '../_shared/auth.ts'
 import { claudeJSON } from '../_shared/claude.ts'
 import { trainingSnapshot } from '../_shared/intervals.ts'
 import { addDays, isWeekend } from '../_shared/scheduler.ts'
+import { learningsFor } from '../_shared/learnings.ts'
 
 type Brief = {
   headline: string
@@ -49,7 +50,7 @@ Deno.serve(async (req) => {
   const nextMonth = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10)
   const daysLeftInMonth = Math.round((Date.parse(nextMonth) - Date.parse(today)) / 86_400_000)
 
-  const [settings, todays, atRisk, deliverables, income, trip, training, outreach] = await Promise.all([
+  const [settings, todays, atRisk, deliverables, income, trip, training, outreach, learned] = await Promise.all([
     supabase.from('settings')
       .select('about_me, weekday_minutes, weekend_minutes, monthly_target')
       .eq('user_id', userId).single(),
@@ -76,6 +77,7 @@ Deno.serve(async (req) => {
       .select('track, status, follow_up_on')
       .eq('user_id', userId)
       .or(`status.eq.drafted,and(status.eq.sent,follow_up_on.lte.${today})`),
+    learningsFor(supabase, userId, ['brief', 'training', 'money'])
   ])
 
   const s = settings.data
@@ -105,7 +107,7 @@ Deno.serve(async (req) => {
   const system = `You write Ivan's morning brief inside his personal app, Life HQ. He reads it on his phone first thing.
 
 About Ivan:
-${s?.about_me || '(no profile yet)'}
+${s?.about_me || '(no profile yet)'} ${learned}
 
 Rules:
 - Training is priority #1. Open "training" with today's session and what his form number means for how hard to push work today. If there's no planned workout, say so in one line.

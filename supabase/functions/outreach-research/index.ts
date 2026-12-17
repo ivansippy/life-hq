@@ -3,6 +3,7 @@ import { cors, json } from '../_shared/http.ts'
 import { getCaller } from '../_shared/auth.ts'
 import { claudeJSON } from '../_shared/claude.ts'
 import { addDays } from '../_shared/scheduler.ts'
+import { learningsFor } from '../_shared/learnings.ts'
 
 type Track = 'client' | 'job' | 'sponsor'
 const TRACKS: Track[] = ['client', 'job', 'sponsor']
@@ -136,6 +137,7 @@ Deno.serve(async (req) => {
   ])
   if (settings.error) return json({ error: settings.error.message }, 500)
   const s = settings.data as Record<string, string | null>
+  const learned = await learningsFor(supabase, userId, [`outreach_${track}`])
 
   const known = [
     ...(existingLeads.data ?? []),
@@ -169,7 +171,7 @@ About Ivan:
 ${s.about_me || '(no profile)'}
 
 Message rules:
-${VOICE[track]}
+${VOICE[track]} ${learned}
 
 General rules:
 - Use ONLY facts from the research notes. Unknown fields are empty strings. Never invent contact names or emails.

@@ -333,4 +333,47 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       .update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id)
       .select('id, name, status, follow_up_on').single()))
   })
+    server.registerTool('get_learnings', {
+    description:
+      "Life HQ's shared memory: durable things learned about how Ivan works (estimates, voice, what works in outreach, scheduling patterns). Read this before planning, drafting, or giving advice about his work or racing logistics.",
+    inputSchema: z.object({
+      scope: z.enum(['general', 'planning', 'brief', 'training', 'money',
+        'outreach_client', 'outreach_job', 'outreach_sponsor']).optional(),
+      include_proposed: z.boolean().default(false),
+    }),
+    annotations: READ,
+  }, async ({ scope, include_proposed }) => {
+    let q = supabase.from('learnings').select('id, scope, insight, evidence, source, status')
+    q = include_proposed ? q.in('status', ['active', 'proposed']) : q.eq('status', 'active')
+    if (scope) q = q.eq('scope', scope)
+    return ok(must(await q.order('scope').order('updated_at', { ascending: false })))
+  })
+
+  server.registerTool('add_learning', {
+    description:
+      "Save a durable, specific, actionable learning to Life HQ's shared memory, so the planner, brief and outreach drafter use it too. Good: 'Ivan's site builds take ~1.5x his estimate.' Bad: vague, one-off, or sensitive personal details. Check get_learnings first to avoid duplicates; update instead.",
+    inputSchema: z.object({
+      scope: z.enum(['general', 'planning', 'brief', 'training', 'money',
+        'outreach_client', 'outreach_job', 'outreach_sponsor']),
+      insight: z.string().min(10).max(500),
+      evidence: z.string().max(1000).optional(),
+    }),
+  }, async (a) =>
+    ok(must(await supabase.from('learnings')
+      .insert({ ...a, source: 'claude_app', status: 'active' })
+      .select('id, scope, insight').single())))
+
+  server.registerTool('update_learning', {
+    description: 'Edit a learning, approve a proposed one (status active), or archive one that is outdated or wrong.',
+    inputSchema: z.object({
+      id: z.uuid(),
+      insight: z.string().min(10).max(500).optional(),
+      status: z.enum(['active', 'proposed', 'archived']).optional(),
+    }),
+  }, async ({ id, ...fields }) => {
+    if (Object.keys(fields).length === 0) throw new Error('Nothing to update')
+    return ok(must(await supabase.from('learnings')
+      .update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id)
+      .select('id, scope, insight, status').single()))
+  })
 }

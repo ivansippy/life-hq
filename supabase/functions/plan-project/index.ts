@@ -1,6 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { cors, json } from '../_shared/http.ts'
+import { learningsFor } from '../_shared/learnings.ts'
 
 const PLAN_SCHEMA = {
   type: 'object',
@@ -63,7 +64,7 @@ Deno.serve(async (req) => {
   const system = `You are the project planner inside Ivan's personal app. Break freelance projects into concrete, schedulable tasks.
 
 About Ivan:
-${s?.about_me || '(no profile yet)'}
+${s?.about_me || '(no profile yet)'} ${learned}
 
 Capacity: ${(s?.weekday_minutes ?? 240) / 60}h on weekdays, ${(s?.weekend_minutes ?? 120) / 60}h on weekends. Training comes first.
 
