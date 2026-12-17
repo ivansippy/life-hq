@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
+import { RotateCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import Card from './Card'
+import { Button, ErrorText, Muted } from './ui'
 
 type Brief = {
   headline: string
@@ -33,55 +36,67 @@ export default function BriefCard({ today }: { today: string }) {
     setBrief(data)
   }
 
-  const refresh = (
-    <button onClick={generate} disabled={busy} className="text-xs text-zinc-500 hover:text-zinc-300 disabled:opacity-50">
-      {busy ? 'Writing…' : brief ? 'Refresh' : 'Write my brief'}
-    </button>
-  )
-
-  if (brief === undefined) {
-    return <div className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 p-4 text-sm text-zinc-500">Loading brief…</div>
-  }
+  const action =
+    brief === undefined ? null : brief ? (
+      <Button variant="ghost" size="sm" onClick={generate} disabled={busy} className="-my-1 -mr-2">
+        <RotateCw className={`size-3.5 ${busy ? 'animate-spin' : ''}`} />
+        {busy ? 'Writing…' : 'Refresh'}
+      </Button>
+    ) : null
 
   return (
-    <section className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 p-4 space-y-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm uppercase tracking-wide text-emerald-400/80">Morning brief</h2>
-        {refresh}
-      </div>
-
-      {!brief ? (
-        <p className="text-sm text-zinc-400">No brief yet today.</p>
+    <Card title="Morning brief" action={action}>
+      {brief === undefined ? (
+        <Muted>Loading…</Muted>
+      ) : !brief ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Muted>No brief yet today.</Muted>
+          <Button size="sm" variant="primary" onClick={generate} disabled={busy}>
+            {busy ? 'Writing…' : 'Write my brief'}
+          </Button>
+        </div>
       ) : (
-        <>
-          <p className="text-lg font-semibold">{brief.headline}</p>
-          <p className="text-sm text-zinc-300">{brief.training}</p>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <p className="text-lg leading-snug font-semibold text-zinc-50">{brief.headline}</p>
+            <p className="text-sm leading-relaxed text-zinc-300">{brief.training}</p>
+          </div>
 
           {brief.priorities.length > 0 && (
-            <ol className="space-y-1 text-sm list-decimal pl-5">
-              {brief.priorities.map((p) => (
-                <li key={p.task}>
-                  <span className="font-medium">{p.task}</span>
-                  <span className="text-zinc-400"> · {p.why}</span>
+            <ol className="space-y-2">
+              {brief.priorities.map((p, i) => (
+                <li key={p.task} className="flex gap-3 text-sm">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-zinc-800 text-xs text-zinc-400 tabular-nums">
+                    {i + 1}
+                  </span>
+                  <span className="leading-relaxed">
+                    <span className="block font-medium text-zinc-100">{p.task}</span>
+                    <span className="block text-zinc-400">{p.why}</span>
+                  </span>
                 </li>
               ))}
             </ol>
           )}
 
           {brief.heads_up.length > 0 && (
-            <ul className="space-y-1 text-sm">
+            <ul className="space-y-1.5">
               {brief.heads_up.map((h) => (
-                <li key={h} className="text-amber-300">{h}</li>
+                <li key={h} className="flex gap-3 text-sm leading-relaxed text-zinc-300">
+                  <span className="mt-2 size-1.5 shrink-0 rounded-full bg-amber-400" />
+                  {h}
+                </li>
               ))}
             </ul>
           )}
 
-          <p className="text-sm text-zinc-400">{brief.money}</p>
-          <p className="text-sm text-zinc-500 italic">{brief.closer}</p>
-        </>
+          <div className="space-y-1 border-t border-white/[0.06] pt-3 text-sm leading-relaxed">
+            <p className="text-zinc-400">{brief.money}</p>
+            <p className="text-zinc-500">{brief.closer}</p>
+          </div>
+        </div>
       )}
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
-    </section>
+      {error && <ErrorText>{error}</ErrorText>}
+    </Card>
   )
 }

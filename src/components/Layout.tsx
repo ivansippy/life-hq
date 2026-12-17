@@ -1,54 +1,84 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from 'react-error-boundary'
-import { supabase } from '../lib/supabase'
+import { Briefcase, Handshake, Plane, Send, Settings, Sun, Wallet } from 'lucide-react'
+import { cx } from '../lib/styles'
 import Crash from './Crash'
 
 const links = [
-  { to: '/', label: 'Today' },
-  { to: '/work', label: 'Work' },
-  { to: '/money', label: 'Money' },
-  { to: '/sponsors', label: 'Sponsors' },
-  { to: '/outreach', label: 'Outreach' },
-  { to: '/trips', label: 'Trips' },
+  { to: '/', label: 'Today', icon: Sun },
+  { to: '/work', label: 'Work', icon: Briefcase },
+  { to: '/money', label: 'Money', icon: Wallet },
+  { to: '/sponsors', label: 'Sponsors', icon: Handshake },
+  { to: '/outreach', label: 'Outreach', icon: Send },
+  { to: '/trips', label: 'Trips', icon: Plane },
 ]
-
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  isActive ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
 
 export default function Layout() {
   const { pathname } = useLocation()
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="flex items-center gap-6 border-b border-zinc-900 px-6 py-3">
-        <span className="font-semibold">Life HQ</span>
-        <nav className="hidden sm:flex gap-4">
-          {links.map((l) => (
-            <NavLink key={l.to} to={l.to} end className={linkClass}>
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
-        <NavLink to="/settings" className={(s) => `ml-auto text-sm ${linkClass(s)}`}>
-          Settings
-        </NavLink>
-        <button onClick={() => supabase.auth.signOut()} className="text-sm text-zinc-500">
-          Sign out
-        </button>
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-20 border-b border-white/[0.06] bg-zinc-950/80 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-6 px-4 sm:px-6">
+          <NavLink to="/" className="font-semibold tracking-tight">
+            Life HQ
+          </NavLink>
+          <nav className="hidden items-center gap-1 sm:flex">
+            {links.map((l) => (
+              <NavLink
+                key={l.to}
+                to={l.to}
+                end
+                className={({ isActive }) =>
+                  cx(
+                    'rounded-md px-2.5 py-1.5 text-sm transition-colors',
+                    isActive ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
+                  )
+                }
+              >
+                {l.label}
+              </NavLink>
+            ))}
+          </nav>
+          <NavLink
+            to="/settings"
+            aria-label="Settings"
+            title="Settings"
+            className={({ isActive }) =>
+              cx(
+                'ml-auto grid size-9 place-items-center rounded-md transition-colors',
+                isActive ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
+              )
+            }
+          >
+            <Settings className="size-[18px]" />
+          </NavLink>
+        </div>
       </header>
 
-      <main className="max-w-2xl mx-auto p-6 pb-24 sm:pb-6">
+      <main className="mx-auto max-w-2xl px-4 pt-6 pb-28 sm:px-6 sm:pb-12">
         <ErrorBoundary FallbackComponent={Crash} resetKeys={[pathname]}>
           <Outlet />
         </ErrorBoundary>
       </main>
 
       <nav
-        className="sm:hidden fixed bottom-0 inset-x-0 grid grid-cols-4 border-t border-zinc-900 bg-zinc-950"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-white/[0.06] bg-zinc-950/90 backdrop-blur sm:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         {links.map((l) => (
-          <NavLink key={l.to} to={l.to} end className={(s) => `py-3 text-center text-sm ${linkClass(s)}`}>
+          <NavLink
+            key={l.to}
+            to={l.to}
+            end
+            className={({ isActive }) =>
+              cx(
+                'flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10px] transition-colors',
+                isActive ? 'text-zinc-50' : 'text-zinc-500',
+              )
+            }
+          >
+            <l.icon className="size-5" strokeWidth={1.75} />
             {l.label}
           </NavLink>
         ))}

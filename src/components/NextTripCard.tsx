@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
-import { daysBetween } from '../lib/dates'
+import { daysBetween, dayMonth } from '../lib/dates'
 import Card from './Card'
+import { Muted } from './ui'
 
 type NextTrip = {
   name: string
@@ -26,20 +27,31 @@ export default function NextTripCard({ today }: { today: string }) {
       .then(({ data }) => setTrip(data))
   }, [today])
 
-  if (trip === undefined) return <Card title="Next trip"><p className="text-sm text-zinc-500">Loading…</p></Card>
-  if (trip === null) return <Card title="Next trip" to="/trips"><p className="text-sm text-zinc-500">No upcoming trips.</p></Card>
+  if (trip === undefined) return <Card title="Next trip"><Muted>Loading…</Muted></Card>
+  if (trip === null) return <Card title="Next trip" to="/trips"><Muted>No upcoming trips.</Muted></Card>
 
   const spent = trip.expenses.reduce((sum, x) => sum + Number(x.amount), 0)
   const days = daysBetween(today, trip.start_date)
 
   return (
     <Card title="Next trip" to="/trips">
-      <p className="font-semibold">{trip.name}</p>
-      <p className="text-sm text-zinc-400">
-        {trip.destination && `${trip.destination} · `}
-        {days > 0 ? `in ${days} day${days === 1 ? '' : 's'}` : 'happening now'}
+      <div>
+        <p className="font-medium text-zinc-50">{trip.name}</p>
+        <p className="text-sm text-zinc-400">
+          {[trip.destination, dayMonth(trip.start_date)].filter(Boolean).join(', ')}
+        </p>
+      </div>
+      <p className="text-2xl font-semibold tracking-tight tabular-nums">
+        {days > 0 ? (
+          <>
+            {days}
+            <span className="ml-1.5 text-sm font-normal text-zinc-500">day{days === 1 ? '' : 's'} away</span>
+          </>
+        ) : (
+          <span className="text-base text-emerald-400">Happening now</span>
+        )}
       </p>
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-zinc-500 tabular-nums">
         {money(spent)} spent{trip.budget != null && ` of ${money(Number(trip.budget))}`}
       </p>
     </Card>

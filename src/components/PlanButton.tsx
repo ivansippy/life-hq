@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { CalendarRange } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { Button } from './ui'
 
 type Result = { placed: number; atRisk: number; unscheduled: number }
 
@@ -15,17 +17,18 @@ export default function PlanButton({ today, onPlanned }: { today: string; onPlan
     if (error || !data) return setMsg(error?.message ?? 'Planning failed')
     setMsg(
       `Scheduled ${data.placed} tasks` +
-        (data.atRisk ? ` · ${data.atRisk} at risk` : '') +
-        (data.unscheduled ? ` · ${data.unscheduled} don't fit in 2 weeks` : ''),
+        (data.atRisk ? `, ${data.atRisk} at risk` : '') +
+        (data.unscheduled ? `, ${data.unscheduled} don't fit in 2 weeks` : ''),
     )
     onPlanned()
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <button onClick={plan} disabled={busy} className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm disabled:opacity-50">
+    <div className="flex flex-wrap items-center gap-3">
+      <Button size="sm" onClick={plan} disabled={busy}>
+        <CalendarRange className="size-4" />
         {busy ? 'Planning…' : 'Plan my week'}
-      </button>
+      </Button>
       {msg && <span className="text-sm text-zinc-400">{msg}</span>}
     </div>
   )

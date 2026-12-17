@@ -13,6 +13,7 @@ It's also a learning project: Ivan built most of this step by step and wants to 
 - **Run `npm run build` before every push.** Vercel builds production on every push to `main`; type errors fail the deploy.
 - Small commits with clear messages. Push to `main` deploys automatically.
 - Writing style for any user-facing copy or AI prompts: direct, plain, concise, no hyphens in prose, no emojis.
+- **UI:** build screens from `components/ui.tsx` and `lib/styles.ts`, not one-off Tailwind strings. Dark zinc surfaces, white primary buttons, green only for money, progress and done. Sentence case labels (no uppercase tracking), readable dates via `dayMonth()` / `longDate()`, icons from `lucide-react`. Inputs use 16px text on phones so iOS doesn't zoom.
 
 ### Owner decisions (don't undo these)
 
@@ -52,6 +53,7 @@ src/
     format.ts              money(), localDate()
     dates.ts               monthRange(), addDays(), daysBetween(), shortDate()
     config.ts              MONTHLY_TARGET (to be replaced by settings.monthly_target)
+    styles.ts              shared class names: cx(), surface, buttonClass(), fieldClass, badgeClass(), label()
     useToday.ts            live local date hook (visibilitychange + 60s tick)
   pages/
     Today.tsx              brief, workout, money, next trip, deliverables, Plan my week, tasks
@@ -65,7 +67,9 @@ src/
   components/
     Layout.tsx             header nav + mobile bottom tabs, ErrorBoundary around <Outlet/>
     Crash.tsx              error fallback
-    Card.tsx               reusable card shell (title, optional link, children)
+    ui.tsx                 shared building blocks: Button, IconButton, Input, Select, Textarea, Field, Badge,
+                           Checkbox, Segmented, PageHeader, SectionTitle, Progress, AddButton, Muted, ErrorText
+    Card.tsx               reusable card shell (title, optional link or action, children)
     WorkoutCard, MoneyCard, NextTripCard, DeliverablesCard, BriefCard, InboxCard, PlanButton
     ProjectCard, PlanWithClaude, SponsorCard, TripCard, LeadCard
 supabase/
@@ -190,7 +194,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 2. **Build the "not built yet" list above**, via migrations.
 3. **Lint clean.** `set-state-in-effect` in the pages' data loading, `any` in Edge Functions.
 4. **Generated types.** `npx supabase gen types typescript --project-id wbxcrfdrslbpvufpzzvf > src/lib/database.types.ts`, type the Supabase client, and remove `as unknown as` casts.
-5. **Small cleanups:** shared `Input`/`Button` components to replace repeated Tailwind strings; read the monthly target from `settings.monthly_target` everywhere (Money page, MoneyCard) and delete `lib/config.ts`; add the time chips to ProjectCard completions too.
+5. **Small cleanups:** read the monthly target from `settings.monthly_target` everywhere (Money page, MoneyCard) and delete `lib/config.ts`; add the time chips to ProjectCard completions too.
 6. **Tests for the pure scheduler.** `deno test` for `_shared/scheduler.ts` (EDF ordering, big-task rule, at-risk flagging, weekend capacity).
 7. **TrainingPeaks gap.** Coach Rotem's planned workouts live in TrainingPeaks, which has no personal API. Find out if Ivan has TrainingPeaks Premium Calendar Sync into intervals.icu; otherwise propose options. Don't use cookie-scraping tools.
 8. **Custom SMTP (optional).** Free-tier Supabase can't edit email templates without custom SMTP. Resend on waterfalldigital.co would unlock templates and remove the auth email rate limit.

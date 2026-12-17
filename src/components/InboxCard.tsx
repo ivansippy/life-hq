@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown, ExternalLink } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { buttonClass, cx } from '../lib/styles'
 import Card from './Card'
+import { Badge, Button, ErrorText, Muted } from './ui'
 
 type InboxItem = {
   id: string
@@ -55,80 +58,89 @@ export default function InboxCard({ today }: { today: string }) {
     (a, b) => Number(b.priority === 'high') - Number(a.priority === 'high') || newest(b) - newest(a),
   )
 
+  const count = sorted.length > 0 ? <span className="text-xs text-zinc-500 tabular-nums">{sorted.length}</span> : null
+
   return (
-    <Card title="Inbox">
-      {items === null && !error && <p className="text-sm text-zinc-500">Loading…</p>}
+    <Card title="Inbox" action={count}>
+      {items === null && !error && <Muted>Loading…</Muted>}
 
       {items !== null && sorted.length === 0 && (
-        <p className="text-sm text-zinc-400">Nothing waiting on you. Next sweep at 5:47am or 12:47pm.</p>
+        <Muted>Nothing waiting on you. Next sweep at 5:47am or 12:47pm.</Muted>
       )}
 
-      <ul className="space-y-1">
-        {sorted.map((i) => {
-          const open = openId === i.id
-          const draftUrl = safeLink(i.draft_url)
-          const threadUrl = safeLink(i.thread_url)
-          return (
-            <li key={i.id} className="rounded-lg bg-zinc-950/60">
-              <button
-                onClick={() => setOpenId(open ? null : i.id)}
-                className="w-full text-left px-3 py-2 space-y-0.5"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  {i.priority === 'high' && (
-                    <span className="rounded bg-red-900/50 px-1.5 text-xs text-red-300">high</span>
-                  )}
-                  {i.needs_decision && (
-                    <span className="rounded bg-amber-900/50 px-1.5 text-xs text-amber-300">your call</span>
-                  )}
-                  <span className="font-medium">{i.from_name || i.from_email || 'Unknown sender'}</span>
-                  <span className="text-zinc-400 truncate">{i.subject || '(no subject)'}</span>
-                </div>
-                {i.summary && <p className={`text-sm text-zinc-500 ${open ? '' : 'truncate'}`}>{i.summary}</p>}
-              </button>
-
-              {open && (
-                <div className="px-3 pb-3 space-y-2 text-sm">
-                  {i.why && <p className="text-zinc-300">{i.why}</p>}
-                  {i.draft_body && (
-                    <p className="whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-zinc-300">
-                      {i.draft_body}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-3">
-                    {draftUrl && (
-                      <a href={draftUrl} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:text-emerald-300">
-                        Open draft in Gmail
-                      </a>
+      {sorted.length > 0 && (
+        <ul className="-mx-2 space-y-0.5">
+          {sorted.map((i) => {
+            const open = openId === i.id
+            const draftUrl = safeLink(i.draft_url)
+            const threadUrl = safeLink(i.thread_url)
+            return (
+              <li key={i.id} className={cx('rounded-xl transition-colors', open && 'bg-white/[0.03]')}>
+                <button
+                  onClick={() => setOpenId(open ? null : i.id)}
+                  aria-expanded={open}
+                  className="flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-white/[0.03]"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium text-zinc-100">
+                        {i.from_name || i.from_email || 'Unknown sender'}
+                      </span>
+                      {i.priority === 'high' && <Badge tone="red">High</Badge>}
+                      {i.needs_decision && <Badge tone="amber">Your call</Badge>}
+                    </div>
+                    <p className="truncate text-sm text-zinc-300">{i.subject || '(no subject)'}</p>
+                    {i.summary && (
+                      <p className={cx('text-sm text-zinc-500', !open && 'truncate')}>{i.summary}</p>
                     )}
-                    {threadUrl && (
-                      <a href={threadUrl} target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-200">
-                        Open email
-                      </a>
-                    )}
-                    <span className="ml-auto flex gap-2">
-                      <button
-                        onClick={() => setStatus(i.id, 'done')}
-                        className="rounded-lg bg-zinc-800 px-3 py-1 text-zinc-200 hover:bg-zinc-700"
-                      >
-                        Sent / handled
-                      </button>
-                      <button
-                        onClick={() => setStatus(i.id, 'dismissed')}
-                        className="rounded-lg px-3 py-1 text-zinc-500 hover:text-zinc-300"
-                      >
-                        Dismiss
-                      </button>
-                    </span>
                   </div>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                  <ChevronDown
+                    className={cx('mt-0.5 size-4 shrink-0 text-zinc-600 transition-transform', open && 'rotate-180')}
+                  />
+                </button>
 
-      {error && <p className="text-sm text-red-400">{error}</p>}
+                {open && (
+                  <div className="space-y-3 px-2 pb-3 text-sm">
+                    {i.why && <p className="leading-relaxed text-zinc-300">{i.why}</p>}
+                    {i.draft_body && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-zinc-500">Draft reply</p>
+                        <p className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 leading-relaxed whitespace-pre-wrap text-zinc-300">
+                          {i.draft_body}
+                        </p>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {draftUrl && (
+                        <a href={draftUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('primary', 'sm')}>
+                          Open draft in Gmail
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      )}
+                      {threadUrl && (
+                        <a href={threadUrl} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm')}>
+                          Open email
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      )}
+                      <span className="ml-auto flex gap-1">
+                        <Button size="sm" variant="ghost" onClick={() => setStatus(i.id, 'dismissed')}>
+                          Dismiss
+                        </Button>
+                        <Button size="sm" onClick={() => setStatus(i.id, 'done')}>
+                          Sent / handled
+                        </Button>
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {error && <ErrorText>{error}</ErrorText>}
     </Card>
   )
 }

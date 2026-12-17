@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Search } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToday } from '../lib/useToday'
 import LeadCard, { type Lead } from '../components/LeadCard'
+import { Button, Muted, PageHeader, SectionTitle, Segmented } from '../components/ui'
 
 const TRACKS = [
-  { key: 'client', label: 'Clients' },
-  { key: 'job', label: 'Jobs' },
-  { key: 'sponsor', label: 'Sponsors' },
+  { value: 'client', label: 'Clients' },
+  { value: 'job', label: 'Jobs' },
+  { value: 'sponsor', label: 'Sponsors' },
 ] as const
 
 function Group({ title, leads, onChange, hint }: { title: string; leads: Lead[]; onChange: () => void; hint?: string }) {
   if (leads.length === 0) return null
   return (
-    <section className="space-y-2">
-      <h2 className="text-sm uppercase tracking-wide text-zinc-500">
-        {title} <span className="text-zinc-600">· {leads.length}</span>
-      </h2>
-      {hint && <p className="text-xs text-zinc-600">{hint}</p>}
+    <section className="space-y-3">
+      <div className="space-y-0.5">
+        <SectionTitle aside={<span className="text-xs text-zinc-500 tabular-nums">{leads.length}</span>}>{title}</SectionTitle>
+        {hint && <p className="text-xs text-zinc-500">{hint}</p>}
+      </div>
       {leads.map((l) => <LeadCard key={l.id} lead={l} onChange={onChange} />)}
     </section>
   )
@@ -63,33 +65,19 @@ export default function Outreach() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold">Outreach</h1>
-        <span className="text-sm text-zinc-500">
-          {waiting.length + followUps.length} out · {replied.length} talking · {won} won
-        </span>
-      </div>
+      <PageHeader
+        title="Outreach"
+        subtitle={`${waiting.length + followUps.length} out, ${replied.length} talking, ${won} won`}
+      />
 
-      <div className="flex gap-2">
-        {TRACKS.map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTrack(t.key)}
-            className={`rounded-lg px-3 py-1.5 text-sm ${
-              track === t.key ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-900 text-zinc-400'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <button onClick={findNew} disabled={busy} className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm disabled:opacity-50">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented options={TRACKS} value={track} onChange={setTrack} />
+        <Button size="sm" onClick={findNew} disabled={busy}>
+          <Search className="size-4" />
           {busy ? 'Researching…' : 'Find new leads'}
-        </button>
-        {msg && <span className="text-sm text-zinc-400">{msg}</span>}
+        </Button>
       </div>
+      {msg && <p className="-mt-3 text-sm text-zinc-400">{msg}</p>}
 
       <Group title="Follow up" leads={followUps} onChange={load} hint="A short nudge works. Copy, tweak, send, then tap Followed up." />
       <Group title="To review" leads={toReview} onChange={load} />
@@ -97,19 +85,15 @@ export default function Outreach() {
       <Group title="Waiting on reply" leads={waiting} onChange={load} />
 
       {toReview.length + followUps.length + replied.length + waiting.length === 0 && (
-        <p className="text-sm text-zinc-500">Nothing in the pipeline. New leads arrive Monday and Thursday mornings.</p>
+        <Muted>Nothing in the pipeline. New leads arrive Monday and Thursday mornings.</Muted>
       )}
 
       {closed.length > 0 && (
-        <div>
-          <button onClick={() => setShowClosed((s) => !s)} className="text-sm text-zinc-500">
+        <div className="space-y-3">
+          <Button variant="ghost" size="sm" onClick={() => setShowClosed((s) => !s)} className="-ml-3">
             {showClosed ? 'Hide' : 'Show'} closed ({closed.length})
-          </button>
-          {showClosed && (
-            <div className="mt-3">
-              <Group title="Closed" leads={closed} onChange={load} />
-            </div>
-          )}
+          </Button>
+          {showClosed && <Group title="Closed" leads={closed} onChange={load} />}
         </div>
       )}
     </div>

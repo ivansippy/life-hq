@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { useToday } from '../lib/useToday'
 import { supabase } from '../lib/supabase'
 import { money, localDate } from '../lib/format'
-import { monthRange } from '../lib/dates'
+import { dayMonth, monthRange } from '../lib/dates'
 import { MONTHLY_TARGET } from '../lib/config'
+import { cx, label as nice, surface } from '../lib/styles'
+import { Button, ErrorText, IconButton, Input, Muted, PageHeader, Progress, SectionTitle, Segmented, Select } from '../components/ui'
 
 const INCOME_SOURCES = ['job', 'client', 'sponsor', 'other']
 const EXPENSE_CATEGORIES = ['travel', 'lodging', 'food', 'entry_fees', 'equipment', 'other']
+const KINDS = [
+  { value: 'income', label: 'Income' },
+  { value: 'expense', label: 'Expense' },
+] as const
 
 type Kind = 'income' | 'expense'
 type Entry = {
@@ -17,7 +24,6 @@ type Entry = {
   amount: number
   date: string
 }
-
 
 export default function Money() {
   const [entries, setEntries] = useState<Entry[]>([])
@@ -98,87 +104,84 @@ export default function Money() {
   const spent = entries.filter((e) => e.kind === 'expense').reduce((sum, e) => sum + e.amount, 0)
   const pct = Math.min(100, Math.round((earned / MONTHLY_TARGET) * 100))
 
-  const input = 'rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2'
+  const stats = [
+    { title: 'Earned', value: earned, color: 'text-emerald-400' },
+    { title: 'Spent', value: spent, color: 'text-zinc-100' },
+    { title: 'Net', value: earned - spent, color: earned - spent >= 0 ? 'text-zinc-100' : 'text-red-400' },
+  ]
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Money · {name}</h1>
+    <div className="space-y-4">
+      <PageHeader title="Money" subtitle={name} />
 
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          ['Earned', earned, 'text-emerald-400'],
-          ['Spent', spent, 'text-red-400'],
-          ['Net', earned - spent, earned - spent >= 0 ? 'text-zinc-100' : 'text-red-400'],
-        ].map(([title, value, color]) => (
-          <div key={title as string} className="rounded-xl bg-zinc-900 p-3">
-            <p className="text-xs text-zinc-500">{title}</p>
-            <p className={`text-lg font-semibold ${color}`}>{money(value as number)}</p>
-          </div>
-        ))}
-      </div>
-
-      <div>
-        <div className="flex justify-between text-sm text-zinc-400 mb-1">
-          <span>Toward {money(MONTHLY_TARGET)} target</span>
-          <span>{pct}%</span>
-        </div>
-        <div className="h-2 rounded-full bg-zinc-900 overflow-hidden">
-          <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-
-      <form onSubmit={add} className="rounded-xl bg-zinc-900/50 border border-zinc-900 p-4 space-y-3">
-        <div className="flex gap-2">
-          {(['income', 'expense'] as const).map((k) => (
-            <button
-              key={k} type="button" onClick={() => switchKind(k)}
-              className={`rounded-lg px-3 py-1 text-sm capitalize ${
-                kind === k ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-900 text-zinc-400'
-              }`}
-            >
-              {k}
-            </button>
+      <section className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
+        <div className="grid grid-cols-3 gap-3">
+          {stats.map((s) => (
+            <div key={s.title}>
+              <p className="text-xs text-zinc-500">{s.title}</p>
+              <p className={cx('text-lg font-semibold tracking-tight tabular-nums sm:text-xl', s.color)}>{money(s.value)}</p>
+            </div>
           ))}
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            type="number" inputMode="decimal" step="0.01" placeholder="Amount"
-            value={amount} onChange={(e) => setAmount(e.target.value)} className={input}
-          />
-          <select value={label} onChange={(e) => setLabel(e.target.value)} className={input}>
-            {(kind === 'income' ? INCOME_SOURCES : EXPENSE_CATEGORIES).map((o) => (
-              <option key={o} value={o}>{o.replace('_', ' ')}</option>
-            ))}
-          </select>
-          <input
-            placeholder="Note (optional)" value={memo}
-            onChange={(e) => setMemo(e.target.value)} className={input}
-          />
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+        <div className="space-y-1.5">
+          <Progress pct={pct} />
+          <div className="flex justify-between text-xs text-zinc-500">
+            <span>Toward {money(MONTHLY_TARGET)} target</span>
+            <span className="tabular-nums">{pct}%</span>
+          </div>
         </div>
-        {error && <p className="text-red-400 text-sm">{error}</p>}
-        <button className="w-full rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2">
+      </section>
+
+      <form onSubmit={add} className={cx(surface, 'space-y-3 p-4 sm:p-5')}>
+        <Segmented options={KINDS} value={kind} onChange={switchKind} />
+        <div className="grid grid-cols-2 gap-2">
+          <Input
+            type="number" inputMode="decimal" step="0.01" placeholder="Amount"
+            value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount"
+          />
+          <Select value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Category">
+            {(kind === 'income' ? INCOME_SOURCES : EXPENSE_CATEGORIES).map((o) => (
+              <option key={o} value={o}>{nice(o)}</option>
+            ))}
+          </Select>
+          <Input placeholder="Note (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} aria-label="Note" />
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        </div>
+        {error && <ErrorText>{error}</ErrorText>}
+        <Button variant="primary" className="w-full">
           Add {kind}
-        </button>
+        </Button>
       </form>
 
-      <ul className="space-y-1">
-        {entries.map((e) => (
-          <li key={e.kind + e.id} className="flex items-center gap-3 rounded-lg bg-zinc-900 px-3 py-2">
-            <div className="flex-1 min-w-0">
-              <p className="truncate">{e.memo || e.label.replace('_', ' ')}</p>
-              <p className="text-xs text-zinc-500">{e.date} · {e.label.replace('_', ' ')}</p>
-            </div>
-            <span className={e.kind === 'income' ? 'text-emerald-400' : 'text-red-400'}>
-              {e.kind === 'income' ? '+' : '−'}{money(e.amount)}
-            </span>
-            <button onClick={() => remove(e)} aria-label="Delete" className="text-zinc-600 hover:text-red-400">
-              ×
-            </button>
-          </li>
-        ))}
-        {entries.length === 0 && <p className="text-zinc-500 text-sm">Nothing logged this month yet.</p>}
-      </ul>
+      <section className="space-y-2 pt-2">
+        <SectionTitle>This month</SectionTitle>
+        {entries.length === 0 ? (
+          <Muted>Nothing logged this month yet.</Muted>
+        ) : (
+          <ul className={cx(surface, 'divide-y divide-white/[0.04]')}>
+            {entries.map((e) => {
+              // Expenses without a note store the category as the memo
+              const note = e.memo && e.memo !== e.label ? e.memo : null
+              return (
+              <li key={e.kind + e.id} className="flex items-center gap-3 py-2.5 pr-2 pl-4">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-zinc-100">{note ?? nice(e.label)}</p>
+                  <p className="text-xs text-zinc-500">
+                    {dayMonth(e.date)}{note && `, ${nice(e.label).toLowerCase()}`}
+                  </p>
+                </div>
+                <span className={cx('text-sm font-medium tabular-nums', e.kind === 'income' ? 'text-emerald-400' : 'text-zinc-300')}>
+                  {e.kind === 'income' ? '+' : '−'}{money(e.amount)}
+                </span>
+                <IconButton label={`Delete ${e.kind}`} danger onClick={() => remove(e)}>
+                  <X className="size-4" />
+                </IconButton>
+              </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   )
 }

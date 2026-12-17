@@ -1,12 +1,12 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToday } from '../lib/useToday'
-import { shortDate } from '../lib/dates'
+import { dayMonth } from '../lib/dates'
+import { Button, ErrorText, IconButton, Input, Textarea } from './ui'
 
 type PlanTask = { title: string; est_minutes: number; due_date: string }
 type Plan = { summary: string; tasks: PlanTask[]; risks: string[]; questions: string[] }
-
-const input = 'rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm'
 
 export default function PlanWithClaude({
   project, onDone, onCancel,
@@ -55,59 +55,64 @@ export default function PlanWithClaude({
   const totalH = +(tasks.reduce((s, t) => s + t.est_minutes, 0) / 60).toFixed(1)
 
   return (
-    <div className="rounded-lg border border-zinc-800 p-3 space-y-3">
+    <div className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-950/40 p-4">
       {!plan ? (
         <>
-          <textarea
+          <Textarea
             rows={5} value={description} onChange={(e) => setDescription(e.target.value)}
-            placeholder="What's the project? Pages, features, what the client wants, anything you know…"
-            className={`${input} w-full`}
+            placeholder="What's the project? Pages, features, what the client wants, anything you know."
+            className="w-full"
           />
-          <div className="flex gap-2">
-            <button onClick={generate} disabled={loading} className="flex-1 rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2 disabled:opacity-50">
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+            <Button variant="primary" onClick={generate} disabled={loading}>
               {loading ? 'Claude is planning…' : 'Plan it'}
-            </button>
-            <button onClick={onCancel} className="px-3 text-sm text-zinc-400">Cancel</button>
+            </Button>
           </div>
         </>
       ) : (
         <>
-          <p className="text-sm text-zinc-300">{plan.summary}</p>
-          <ul className="space-y-1">
+          <p className="text-sm leading-relaxed text-zinc-300">{plan.summary}</p>
+          <ul className="space-y-2">
             {tasks.map((t, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2 text-sm">
-                <input value={t.title} onChange={(e) => update(i, { title: e.target.value })} className={`${input} flex-1 min-w-40`} />
-                <input
+                <Input
+                  value={t.title} onChange={(e) => update(i, { title: e.target.value })}
+                  className="min-w-40 flex-1" aria-label="Task title"
+                />
+                <Input
                   type="number" step="0.25" value={t.est_minutes / 60}
                   onChange={(e) => update(i, { est_minutes: Math.round(Number(e.target.value) * 60) })}
-                  className={`${input} w-16`}
+                  className="w-20" aria-label="Hours"
                 />
-                <span className="text-xs text-zinc-500 w-20">{shortDate(t.due_date)}</span>
-                <button onClick={() => setTasks((ts) => ts.filter((_, j) => j !== i))} aria-label="Remove" className="text-zinc-600 hover:text-red-400">×</button>
+                <span className="w-14 text-xs text-zinc-500">{dayMonth(t.due_date)}</span>
+                <IconButton label="Remove task" danger onClick={() => setTasks((ts) => ts.filter((_, j) => j !== i))}>
+                  <X className="size-4" />
+                </IconButton>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-zinc-500">{totalH}h total</p>
+          <p className="text-xs text-zinc-500 tabular-nums">{totalH}h total</p>
           {plan.questions.length > 0 && (
-            <div className="text-sm">
-              <p className="text-amber-400">Questions to settle</p>
-              <ul className="list-disc pl-5 text-zinc-400">{plan.questions.map((q) => <li key={q}>{q}</li>)}</ul>
+            <div className="space-y-1 text-sm">
+              <p className="font-medium text-amber-300">Questions to settle</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-zinc-400">{plan.questions.map((q) => <li key={q}>{q}</li>)}</ul>
             </div>
           )}
           {plan.risks.length > 0 && (
-            <div className="text-sm">
-              <p className="text-red-400">Risks</p>
-              <ul className="list-disc pl-5 text-zinc-400">{plan.risks.map((r) => <li key={r}>{r}</li>)}</ul>
+            <div className="space-y-1 text-sm">
+              <p className="font-medium text-red-300">Risks</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-zinc-400">{plan.risks.map((r) => <li key={r}>{r}</li>)}</ul>
             </div>
           )}
-          <div className="flex gap-2">
-            <button onClick={save} className="flex-1 rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2">Add {tasks.length} tasks</button>
-            <button onClick={() => setPlan(null)} className="px-3 text-sm text-zinc-400">Redo</button>
-            <button onClick={onCancel} className="px-3 text-sm text-zinc-400">Cancel</button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setPlan(null)}>Redo</Button>
+            <Button variant="primary" onClick={save}>Add {tasks.length} tasks</Button>
           </div>
         </>
       )}
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
     </div>
   )
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { localDate } from '../lib/format'
+import { cx, surface } from '../lib/styles'
 import TripCard, { type Trip } from '../components/TripCard'
-
-const input = 'rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2'
+import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, SectionTitle } from '../components/ui'
 
 export default function Trips() {
   const [trips, setTrips] = useState<Trip[]>([])
@@ -54,44 +54,50 @@ export default function Trips() {
   const past = trips.filter((t) => t.end_date < today).reverse()
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Trips</h1>
+    <div className="space-y-4">
+      <PageHeader
+        title="Trips"
+        subtitle={`${upcoming.length} upcoming`}
+      />
 
       {showForm ? (
-        <form onSubmit={addTrip} className="rounded-xl border border-zinc-900 p-4 space-y-3">
-          <input placeholder="Trip name (e.g. Fruita Fat Tire)" value={name} onChange={(e) => setName(e.target.value)} className={`${input} w-full`} />
-          <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Destination" value={destination} onChange={(e) => setDestination(e.target.value)} className={input} />
-            <input type="number" inputMode="decimal" placeholder="Budget ($)" value={budget} onChange={(e) => setBudget(e.target.value)} className={input} />
-            <label className="text-sm text-zinc-500">
-              Start
-              <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={`${input} w-full mt-1`} />
-            </label>
-            <label className="text-sm text-zinc-500">
-              End
-              <input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} className={`${input} w-full mt-1`} />
-            </label>
+        <form onSubmit={addTrip} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
+          <h2 className="font-medium">New trip</h2>
+          <Field label="Name">
+            <Input placeholder="Fruita Fat Tire" value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Destination">
+              <Input value={destination} onChange={(e) => setDestination(e.target.value)} className="w-full" />
+            </Field>
+            <Field label="Budget ($)">
+              <Input type="number" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} className="w-full" />
+            </Field>
+            <Field label="Start">
+              <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="w-full" />
+            </Field>
+            <Field label="End">
+              <Input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} className="w-full" />
+            </Field>
           </div>
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-          <div className="flex gap-2">
-            <button className="flex-1 rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2">Save trip</button>
-            <button type="button" onClick={() => setShowForm(false)} className="rounded-lg px-4 text-zinc-400">Cancel</button>
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
+            <Button variant="primary">Save trip</Button>
           </div>
         </form>
       ) : (
-        <button onClick={() => setShowForm(true)} className="w-full rounded-xl border border-dashed border-zinc-800 py-3 text-zinc-400">
-          + Add trip
-        </button>
+        <AddButton onClick={() => setShowForm(true)}>Add trip</AddButton>
       )}
 
       {upcoming.map((t) => <TripCard key={t.id} trip={t} onChange={load} />)}
-      {upcoming.length === 0 && <p className="text-zinc-500 text-sm">No upcoming trips.</p>}
+      {upcoming.length === 0 && <Muted>No upcoming trips.</Muted>}
 
       {past.length > 0 && (
-        <>
-          <h2 className="text-sm uppercase tracking-wide text-zinc-500 pt-4">Past</h2>
+        <div className="space-y-4 pt-4">
+          <SectionTitle>Past</SectionTitle>
           {past.map((t) => <TripCard key={t.id} trip={t} onChange={load} />)}
-        </>
+        </div>
       )}
     </div>
   )

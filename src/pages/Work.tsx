@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { cx, surface } from '../lib/styles'
 import ProjectCard, { type Project } from '../components/ProjectCard'
+import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, Select } from '../components/ui'
 
 type Client = { id: string; name: string }
 
-const input = 'rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2'
 const NEW = '__new'
 
 export default function Work() {
@@ -76,46 +77,49 @@ export default function Work() {
     .reduce((sum, t) => sum + (t.est_minutes ?? 0), 0)
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold">Work</h1>
-        <span className="text-sm text-zinc-400">{+(totalMin / 60).toFixed(1)}h queued</span>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Work"
+        subtitle={`${projects.length} active project${projects.length === 1 ? '' : 's'}, ${+(totalMin / 60).toFixed(1)}h queued`}
+      />
 
       {showForm ? (
-        <form onSubmit={addProject} className="rounded-xl border border-zinc-900 p-4 space-y-3">
-          <select value={clientId} onChange={(e) => setClientId(e.target.value)} className={`${input} w-full`}>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            <option value={NEW}>+ New client</option>
-          </select>
+        <form onSubmit={addProject} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
+          <h2 className="font-medium">New project</h2>
+          <Field label="Client">
+            <Select value={clientId} onChange={(e) => setClientId(e.target.value)} className="w-full">
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value={NEW}>New client…</option>
+            </Select>
+          </Field>
           {clientId === NEW && (
-            <input placeholder="Client name" value={newClient} onChange={(e) => setNewClient(e.target.value)} className={`${input} w-full`} />
+            <Field label="Client name">
+              <Input value={newClient} onChange={(e) => setNewClient(e.target.value)} className="w-full" />
+            </Field>
           )}
-          <input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} className={`${input} w-full`} />
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-sm text-zinc-500">
-              Deadline
-              <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className={`${input} w-full mt-1`} />
-            </label>
-            <label className="text-sm text-zinc-500">
-              Quoted ($)
-              <input type="number" inputMode="decimal" value={quoted} onChange={(e) => setQuoted(e.target.value)} className={`${input} w-full mt-1`} />
-            </label>
+          <Field label="Project name">
+            <Input value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Deadline">
+              <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full" />
+            </Field>
+            <Field label="Quoted ($)">
+              <Input type="number" inputMode="decimal" value={quoted} onChange={(e) => setQuoted(e.target.value)} className="w-full" />
+            </Field>
           </div>
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-          <div className="flex gap-2">
-            <button className="flex-1 rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2">Save project</button>
-            <button type="button" onClick={() => setShowForm(false)} className="rounded-lg px-4 text-zinc-400">Cancel</button>
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
+            <Button variant="primary">Save project</Button>
           </div>
         </form>
       ) : (
-        <button onClick={() => setShowForm(true)} className="w-full rounded-xl border border-dashed border-zinc-800 py-3 text-zinc-400">
-          + Add project
-        </button>
+        <AddButton onClick={() => setShowForm(true)}>Add project</AddButton>
       )}
 
       {projects.map((p) => <ProjectCard key={p.id} project={p} onChange={load} />)}
-      {projects.length === 0 && <p className="text-zinc-500 text-sm">No active projects.</p>}
+      {projects.length === 0 && <Muted>No active projects.</Muted>}
     </div>
   )
 }

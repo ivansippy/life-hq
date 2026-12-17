@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useToday } from '../lib/useToday'
+import { longDate } from '../lib/dates'
+import { cx, surface } from '../lib/styles'
 import WorkoutCard from '../components/WorkoutCard'
 import MoneyCard from '../components/MoneyCard'
 import NextTripCard from '../components/NextTripCard'
@@ -8,6 +10,7 @@ import DeliverablesCard from '../components/DeliverablesCard'
 import PlanButton from '../components/PlanButton'
 import BriefCard from '../components/BriefCard'
 import InboxCard from '../components/InboxCard'
+import { Badge, Button, Checkbox, Input, PageHeader, SectionTitle, Select } from '../components/ui'
 
 type Task = {
   id: string
@@ -17,6 +20,8 @@ type Task = {
   est_minutes: number | null
   at_risk: boolean
 }
+
+const hours = (min: number) => `${+(min / 60).toFixed(2)}h`
 
 export default function Today() {
   const today = useToday()
@@ -52,68 +57,70 @@ export default function Today() {
   const plannedMin = tasks.filter((t) => !t.done).reduce((sum, t) => sum + (t.est_minutes ?? 0), 0)
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Today</h1>
+    <div className="space-y-4">
+      <PageHeader title="Today" subtitle={longDate(today)} />
+
       <BriefCard today={today} />
       <InboxCard today={today} />
-
       <WorkoutCard date={today} />
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <MoneyCard today={today} />
         <NextTripCard today={today} />
       </div>
 
       <DeliverablesCard today={today} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <section className="space-y-3 pt-4">
+        <SectionTitle aside={plannedMin > 0 && <span className="text-sm text-zinc-500">{hours(plannedMin)} of work left</span>}>
+          Tasks
+        </SectionTitle>
+
+        <form onSubmit={add} className="flex gap-2">
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Add a to-do"
+            className="min-w-0 flex-1"
+          />
+          <Select value={area} onChange={(e) => setArea(e.target.value as 'racing' | 'work')}>
+            <option value="work">Work</option>
+            <option value="racing">Racing</option>
+          </Select>
+          <Button variant="primary" disabled={!title.trim()}>
+            Add
+          </Button>
+        </form>
+
+        {(['racing', 'work'] as const).map((a) => {
+          const list = tasks.filter((t) => t.area === a)
+          return (
+            <div key={a} className="space-y-1.5">
+              <h3 className="px-1 text-xs font-medium text-zinc-500">{a === 'racing' ? 'Racing' : 'Work'}</h3>
+              {list.length === 0 ? (
+                <p className="px-1 text-sm text-zinc-600">Nothing scheduled.</p>
+              ) : (
+                <ul className={cx(surface, 'divide-y divide-white/[0.04]')}>
+                  {list.map((t) => (
+                    <li key={t.id}>
+                      <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
+                        <Checkbox checked={t.done} onChange={() => toggle(t)} />
+                        <span className={cx('min-w-0 flex-1', t.done && 'text-zinc-500 line-through')}>{t.title}</span>
+                        {t.at_risk && !t.done && <Badge tone="amber">At risk</Badge>}
+                        {t.est_minutes != null && (
+                          <span className="text-xs text-zinc-500 tabular-nums">{hours(t.est_minutes)}</span>
+                        )}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+
         <PlanButton today={today} onPlanned={load} />
-        {plannedMin > 0 && (
-          <span className="text-sm text-zinc-500">{+(plannedMin / 60).toFixed(2)}h of work left today</span>
-        )}
-      </div>
-
-      <form onSubmit={add} className="flex gap-2">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Add a to-do"
-          className="flex-1 rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2"
-        />
-        <select
-          value={area}
-          onChange={(e) => setArea(e.target.value as 'racing' | 'work')}
-          className="rounded-lg bg-zinc-900 border border-zinc-800 px-2"
-        >
-          <option value="work">Work</option>
-          <option value="racing">Racing</option>
-        </select>
-      </form>
-
-      {(['racing', 'work'] as const).map((a) => (
-        <section key={a}>
-          <h2 className="text-sm uppercase tracking-wide text-zinc-500 mb-2">{a}</h2>
-          <ul className="space-y-1">
-            {tasks
-              .filter((t) => t.area === a)
-              .map((t) => (
-                <li key={t.id}>
-                  <label className="flex items-center gap-3 rounded-lg bg-zinc-900 px-3 py-2 cursor-pointer">
-                    <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-                    <span className={t.done ? 'line-through text-zinc-500' : ''}>{t.title}</span>
-                    {t.at_risk && !t.done && <span className="text-xs text-amber-400">at risk</span>}
-                    {t.est_minutes != null && (
-                      <span className="ml-auto text-xs text-zinc-500">{+(t.est_minutes / 60).toFixed(2)}h</span>
-                    )}
-                  </label>
-                </li>
-              ))}
-            {tasks.filter((t) => t.area === a).length === 0 && (
-              <p className="text-sm text-zinc-600">Nothing scheduled.</p>
-            )}
-          </ul>
-        </section>
-      ))}
+      </section>
     </div>
   )
 }

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { supabase } from './lib/supabase'
-
-const input = 'w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2'
+import { Button, Input } from './components/ui'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -25,22 +24,29 @@ export default function Login() {
   }
 
   return (
-    <main className="min-h-screen grid place-items-center bg-zinc-950 text-zinc-100 p-6">
-      <form onSubmit={signIn} className="w-full max-w-sm space-y-4">
-        <h1 className="text-2xl font-semibold">Life HQ</h1>
-        <input
-          type="email" autoComplete="username" required placeholder="you@email.com"
-          value={email} onChange={(e) => setEmail(e.target.value)} className={input}
-        />
-        <input
-          type="password" autoComplete="current-password" required placeholder="Password"
-          value={password} onChange={(e) => setPassword(e.target.value)} className={input}
-        />
-        <button className="w-full rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2">Log in</button>
-        <button type="button" onClick={sendLink} className="w-full text-sm text-zinc-500">
-          Email me a login link instead
-        </button>
-        {msg && <p className="text-sm text-zinc-400">{msg}</p>}
+    <main className="grid min-h-screen place-items-center p-6">
+      <form onSubmit={signIn} className="w-full max-w-sm space-y-6">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Life HQ</h1>
+          <p className="text-sm text-zinc-500">Sign in to continue.</p>
+        </div>
+        <div className="space-y-3">
+          <Input
+            type="email" autoComplete="username" required placeholder="Email" aria-label="Email"
+            value={email} onChange={(e) => setEmail(e.target.value)} className="w-full"
+          />
+          <Input
+            type="password" autoComplete="current-password" required placeholder="Password" aria-label="Password"
+            value={password} onChange={(e) => setPassword(e.target.value)} className="w-full"
+          />
+        </div>
+        <div className="space-y-2">
+          <Button variant="primary" className="w-full">Log in</Button>
+          <Button type="button" variant="ghost" onClick={sendLink} className="w-full">
+            Email me a login link instead
+          </Button>
+        </div>
+        {msg && <p className="text-center text-sm text-zinc-400">{msg}</p>}
       </form>
     </main>
   )

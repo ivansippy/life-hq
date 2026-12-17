@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { ChevronDown, ExternalLink } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { addDays, shortDate } from '../lib/dates'
 import { useToday } from '../lib/useToday'
+import { buttonClass, cx, surface, type Tone } from '../lib/styles'
+import { Badge, Button, Input, Textarea } from './ui'
 
 export type Lead = {
   id: string
@@ -22,17 +25,22 @@ export type Lead = {
 
 const FOLLOW_UP_DAYS = 5
 
-const STATUS_STYLE: Record<Lead['status'], string> = {
-  new: 'bg-zinc-800 text-zinc-300',
-  drafted: 'bg-zinc-800 text-zinc-300',
-  sent: 'bg-sky-500/20 text-sky-300',
-  replied: 'bg-amber-500/20 text-amber-300',
-  won: 'bg-emerald-500/20 text-emerald-300',
-  passed: 'bg-zinc-800 text-zinc-500',
+const STATUS_TONE: Record<Lead['status'], Tone> = {
+  new: 'neutral',
+  drafted: 'neutral',
+  sent: 'blue',
+  replied: 'amber',
+  won: 'green',
+  passed: 'muted',
 }
-
-const input = 'w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-sm'
-const btn = 'rounded-lg bg-zinc-800 px-3 py-1.5 text-sm hover:bg-zinc-700'
+const STATUS_LABEL: Record<Lead['status'], string> = {
+  new: 'New',
+  drafted: 'Drafted',
+  sent: 'Sent',
+  replied: 'Replied',
+  won: 'Won',
+  passed: 'Passed',
+}
 
 export default function LeadCard({ lead, onChange }: { lead: Lead; onChange: () => void }) {
   const today = useToday()
@@ -86,86 +94,86 @@ export default function LeadCard({ lead, onChange }: { lead: Lead; onChange: () 
     : null
 
   return (
-    <section className={`rounded-xl bg-zinc-900 p-4 space-y-3 ${followUpDue ? 'ring-1 ring-amber-500/40' : ''}`}>
-      <div className="flex items-start gap-3">
-        <div className="flex-1 min-w-0">
+    <section className={cx(surface, 'overflow-hidden', followUpDue && 'border-amber-500/30')}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-start gap-3 p-4 text-left hover:bg-white/[0.02] sm:px-5"
+      >
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-2">
-            <h3 className="font-semibold truncate">{lead.name}</h3>
-            <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[lead.status]}`}>{lead.status}</span>
+            <h3 className="truncate font-semibold text-zinc-50">{lead.name}</h3>
+            <Badge tone={STATUS_TONE[lead.status]}>{STATUS_LABEL[lead.status]}</Badge>
           </div>
-          <p className="text-sm text-zinc-400 truncate">
-            {[lead.contact_name, lead.contact_email ?? lead.contact_channel].filter(Boolean).join(' · ') || 'No contact found'}
+          <p className="truncate text-sm text-zinc-400">
+            {[lead.contact_name, lead.contact_email ?? lead.contact_channel].filter(Boolean).join(', ') || 'No contact found'}
           </p>
           {lead.status === 'sent' && lead.follow_up_on && (
-            <p className={`text-xs ${followUpDue ? 'text-amber-400' : 'text-zinc-500'}`}>
+            <p className={cx('text-xs', followUpDue ? 'text-amber-400' : 'text-zinc-500')}>
               {followUpDue ? 'Follow up today' : `Follow up ${shortDate(lead.follow_up_on)}`}
             </p>
           )}
         </div>
-        <button onClick={() => setOpen((o) => !o)} className="text-xs text-zinc-500">
-          {open ? 'Hide' : 'Open'}
-        </button>
-      </div>
+        <ChevronDown className={cx('mt-1 size-4 shrink-0 text-zinc-600 transition-transform', open && 'rotate-180')} />
+      </button>
 
       {open && (
-        <>
-          {lead.why && (
-            <p className="text-sm text-zinc-300">
-              <span className="text-zinc-500">Why: </span>{lead.why}
-            </p>
+        <div className="space-y-3 px-4 pb-4 sm:px-5">
+          {lead.why && <p className="text-sm leading-relaxed text-zinc-300">{lead.why}</p>}
+
+          {(lead.url || lead.source_urls.length > 0) && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {lead.url && (
+                <a href={lead.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-zinc-200 hover:text-white">
+                  Website
+                  <ExternalLink className="size-3" />
+                </a>
+              )}
+              {lead.source_urls.map((u, i) => (
+                <a key={u} href={u} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-300">
+                  Source {i + 1}
+                  <ExternalLink className="size-3" />
+                </a>
+              ))}
+            </div>
           )}
 
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            {lead.url && (
-              <a href={lead.url} target="_blank" rel="noreferrer" className="text-emerald-400 underline">
-                Website / contact
-              </a>
-            )}
-            {lead.source_urls.map((u, i) => (
-              <a key={u} href={u} target="_blank" rel="noreferrer" className="text-zinc-500 underline">
-                Source {i + 1}
-              </a>
-            ))}
-          </div>
-
           {lead.track !== 'sponsor' || lead.contact_channel === 'email' ? (
-            <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className={input} />
+            <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className="w-full" />
           ) : null}
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} className={input} />
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={8} className="w-full" />
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {(lead.status === 'drafted' || lead.status === 'new') && (
               <>
-                {dirty && <button onClick={saveDraft} className={btn}>Save</button>}
-                <button onClick={copy} className={btn}>Copy</button>
-                {mailto && <a href={mailto} className={btn}>Open in email</a>}
-                <button onClick={markSent} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-zinc-950">
-                  Mark sent
-                </button>
-                <button onClick={() => update({ status: 'passed' })} className="px-2 text-sm text-zinc-500">Pass</button>
+                <Button size="sm" variant="primary" onClick={markSent}>Mark sent</Button>
+                {mailto && <a href={mailto} className={buttonClass('secondary', 'sm')}>Open in email</a>}
+                <Button size="sm" onClick={copy}>Copy</Button>
+                {dirty && <Button size="sm" onClick={saveDraft}>Save</Button>}
+                <Button size="sm" variant="ghost" onClick={() => update({ status: 'passed' })}>Pass</Button>
               </>
             )}
             {lead.status === 'sent' && (
               <>
-                <button onClick={copy} className={btn}>Copy</button>
-                <button onClick={() => update({ follow_up_on: addDays(today, 7) })} className={btn}>Followed up</button>
-                <button onClick={() => update({ status: 'replied', follow_up_on: null })} className={btn}>They replied</button>
-                <button onClick={() => update({ status: 'passed', follow_up_on: null })} className="px-2 text-sm text-zinc-500">Pass</button>
+                <Button size="sm" onClick={() => update({ status: 'replied', follow_up_on: null })}>They replied</Button>
+                <Button size="sm" onClick={() => update({ follow_up_on: addDays(today, 7) })}>Followed up</Button>
+                <Button size="sm" onClick={copy}>Copy</Button>
+                <Button size="sm" variant="ghost" onClick={() => update({ status: 'passed', follow_up_on: null })}>Pass</Button>
               </>
             )}
             {lead.status === 'replied' && (
               <>
-                <button onClick={won} className="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-zinc-950">Won</button>
-                <button onClick={() => update({ status: 'passed' })} className="px-2 text-sm text-zinc-500">Didn't work out</button>
+                <Button size="sm" variant="primary" onClick={won}>Won</Button>
+                <Button size="sm" variant="ghost" onClick={() => update({ status: 'passed' })}>Didn't work out</Button>
               </>
             )}
             {(lead.status === 'won' || lead.status === 'passed') && (
-              <button onClick={() => update({ status: 'drafted' })} className="px-2 text-sm text-zinc-500">Reopen</button>
+              <Button size="sm" variant="ghost" onClick={() => update({ status: 'drafted' })}>Reopen</Button>
             )}
+            {msg && <span className="text-xs text-zinc-400">{msg}</span>}
           </div>
-        </>
+        </div>
       )}
-      {msg && <p className="text-xs text-zinc-400">{msg}</p>}
     </section>
   )
 }

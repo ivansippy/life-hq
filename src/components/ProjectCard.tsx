@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { Check, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
 import { shortDate, daysBetween } from '../lib/dates'
 import { useToday } from '../lib/useToday'
+import { cx, surface } from '../lib/styles'
 import PlanWithClaude from './PlanWithClaude'
+import { Badge, Button, Checkbox, ErrorText, IconButton, Input } from './ui'
 
 export type ProjectTask = {
   id: string
@@ -25,7 +28,6 @@ export type Project = {
 }
 
 const hrs = (min: number) => `${+(min / 60).toFixed(2)}h`
-const input = 'rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm'
 
 export default function ProjectCard({ project, onChange }: { project: Project; onChange: () => void }) {
   const today = useToday()
@@ -77,73 +79,83 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
   const daysLeft = project.deadline ? daysBetween(today, project.deadline) : null
 
   return (
-    <section className="rounded-xl bg-zinc-900 p-4 space-y-3">
+    <section className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
       <div className="flex items-start gap-3">
-        <div className="flex-1">
-          <h2 className="font-semibold">{project.name}</h2>
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 className="font-semibold text-zinc-50">{project.name}</h2>
           <p className="text-sm text-zinc-400">
             {project.clients?.name ?? 'No client'}
-            {project.quoted_amount != null && ` · ${money(Number(project.quoted_amount))}`}
-          </p>
-          <p className="text-xs text-zinc-500">
-            {hrs(remaining)} left
-            {daysLeft !== null && (
-              <span className={daysLeft < 0 ? 'text-red-400' : daysLeft <= 3 ? 'text-amber-400' : ''}>
-                {' · '}
-                {daysLeft < 0 ? `${-daysLeft}d past deadline` : `due in ${daysLeft}d`}
-              </span>
+            {project.quoted_amount != null && (
+              <span className="text-zinc-500 tabular-nums">, {money(Number(project.quoted_amount))}</span>
             )}
           </p>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-zinc-500">
+            <span className="tabular-nums">{hrs(remaining)} left</span>
+            {daysLeft !== null &&
+              (daysLeft < 0 ? (
+                <Badge tone="red">{-daysLeft}d past deadline</Badge>
+              ) : daysLeft <= 3 ? (
+                <Badge tone="amber">Due in {daysLeft}d</Badge>
+              ) : (
+                <span>Due in {daysLeft}d</span>
+              ))}
+          </div>
         </div>
-        <button onClick={complete} className="text-xs text-zinc-500 hover:text-emerald-400">
+        <Button variant="ghost" size="sm" onClick={complete} className="-mr-2">
+          <Check className="size-4" />
           Complete
-        </button>
+        </Button>
       </div>
-            {planning ? (
-  <PlanWithClaude
-    project={project}
-    onDone={() => { setPlanning(false); onChange() }}
-    onCancel={() => setPlanning(false)}
-  />
-) : (
-  <button onClick={() => setPlanning(true)} className="text-sm text-emerald-400">
-    Plan with Claude
-  </button>
-)}
-      <ul className="space-y-1">
-        {project.tasks.map((t) => (
-          <li key={t.id} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={t.done} onChange={() => toggle(t)} />
-            <span className={`flex-1 truncate ${t.done ? 'line-through text-zinc-500' : ''}`}>{t.title}</span>
-            {t.at_risk && !t.done && <span className="text-xs text-amber-400">at risk</span>}
-            {t.est_minutes != null && <span className="text-zinc-500">{hrs(t.est_minutes)}</span>}
-            {t.scheduled_for && !t.done && (
-              <span className="text-xs text-zinc-400">→ {shortDate(t.scheduled_for)}</span>
-            )}
-            <button onClick={() => removeTask(t)} aria-label="Delete" className="text-zinc-600 hover:text-red-400">
-              ×
-            </button>
-          </li>
-        ))}
-        {project.tasks.length === 0 && <p className="text-sm text-zinc-500">Break this project into tasks.</p>}
-      </ul>
+
+      {planning ? (
+        <PlanWithClaude
+          project={project}
+          onDone={() => { setPlanning(false); onChange() }}
+          onCancel={() => setPlanning(false)}
+        />
+      ) : (
+        <Button size="sm" onClick={() => setPlanning(true)}>
+          Plan with Claude
+        </Button>
+      )}
+
+      {project.tasks.length === 0 ? (
+        <p className="text-sm text-zinc-500">Break this project into tasks.</p>
+      ) : (
+        <ul className="-mx-1 divide-y divide-white/[0.04]">
+          {project.tasks.map((t) => (
+            <li key={t.id} className="flex items-center gap-3 px-1 py-2 text-sm">
+              <Checkbox checked={t.done} onChange={() => toggle(t)} label={t.title} />
+              <span className={cx('min-w-0 flex-1 truncate', t.done && 'text-zinc-500 line-through')}>{t.title}</span>
+              {t.at_risk && !t.done && <Badge tone="amber">At risk</Badge>}
+              {t.scheduled_for && !t.done && (
+                <span className="hidden text-xs text-zinc-500 sm:inline">{shortDate(t.scheduled_for)}</span>
+              )}
+              {t.est_minutes != null && <span className="text-xs text-zinc-500 tabular-nums">{hrs(t.est_minutes)}</span>}
+              <IconButton label="Delete task" danger onClick={() => removeTask(t)} className="-my-1">
+                <X className="size-4" />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <form onSubmit={addTask} className="flex flex-wrap gap-2">
-        <input
-          placeholder="Task" value={title} onChange={(e) => setTitle(e.target.value)}
-          className={`${input} flex-1 min-w-32`}
-        />
-        <label className="flex items-center gap-1 text-sm text-zinc-500">
-          <input
+        <Input placeholder="New task" value={title} onChange={(e) => setTitle(e.target.value)} className="min-w-40 flex-1" />
+        <label className="flex items-center gap-1.5 text-sm text-zinc-500">
+          <Input
             type="number" inputMode="decimal" step="0.25" min="0.25" value={est}
-            onChange={(e) => setEst(e.target.value)} className={`${input} w-16`}
+            onChange={(e) => setEst(e.target.value)} className="w-20" aria-label="Estimate in hours"
           />
           h
         </label>
-        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={input} title="Due (defaults to project deadline)" />
-        <button className="rounded-lg bg-zinc-800 px-3 py-1 text-sm">Add</button>
+        <Input
+          type="date" value={due} onChange={(e) => setDue(e.target.value)}
+          title="Due (defaults to project deadline)" aria-label="Due date"
+        />
+        <Button>Add</Button>
       </form>
-      {error && <p className="text-red-400 text-sm">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
     </section>
   )
 }

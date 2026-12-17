@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { LogOut } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-
-const input = 'w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2'
+import { cx, surface } from '../lib/styles'
+import { Button, Field, Input, PageHeader, Textarea } from '../components/ui'
 
 export default function Settings() {
   const [aboutMe, setAboutMe] = useState('')
@@ -48,39 +49,49 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-semibold">Settings</h1>
+    <div className="space-y-4">
+      <PageHeader title="Settings" />
 
-      <form onSubmit={saveProfile} className="space-y-3">
-        <label className="block text-sm text-zinc-400">
-          About me (Claude reads this when planning)
-          <textarea
-            rows={10} value={aboutMe} onChange={(e) => setAboutMe(e.target.value)}
-            className={`${input} mt-1 text-sm`}
-          />
-        </label>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-sm text-zinc-400">
-            Weekday work hours
-            <input type="number" step="0.5" value={weekday} onChange={(e) => setWeekday(e.target.value)} className={`${input} mt-1`} />
-          </label>
-          <label className="text-sm text-zinc-400">
-            Weekend work hours
-            <input type="number" step="0.5" value={weekend} onChange={(e) => setWeekend(e.target.value)} className={`${input} mt-1`} />
-          </label>
+      <form onSubmit={saveProfile} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
+        <div>
+          <h2 className="font-medium">Profile</h2>
+          <p className="text-sm text-zinc-500">Claude reads this when it plans and writes for you.</p>
         </div>
-        <button className="rounded-lg bg-emerald-500 text-zinc-950 font-medium px-4 py-2">Save</button>
-        {profileMsg && <p className="text-sm text-zinc-400">{profileMsg}</p>}
+        <Field label="About me">
+          <Textarea rows={10} value={aboutMe} onChange={(e) => setAboutMe(e.target.value)} className="w-full" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Weekday work hours">
+            <Input type="number" step="0.5" value={weekday} onChange={(e) => setWeekday(e.target.value)} className="w-full" />
+          </Field>
+          <Field label="Weekend work hours">
+            <Input type="number" step="0.5" value={weekend} onChange={(e) => setWeekend(e.target.value)} className="w-full" />
+          </Field>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button variant="primary">Save</Button>
+          {profileMsg && <span className="text-sm text-zinc-400">{profileMsg}</span>}
+        </div>
       </form>
 
-      <form onSubmit={savePassword} className="space-y-3 max-w-sm">
-        <label className="block text-sm text-zinc-400">
-          Change password
-          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${input} mt-1`} />
-        </label>
-        <button className="rounded-lg bg-zinc-800 px-4 py-2">Update password</button>
-        {pwMsg && <p className="text-sm text-zinc-400">{pwMsg}</p>}
+      <form onSubmit={savePassword} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
+        <h2 className="font-medium">Password</h2>
+        <Field label="New password" className="max-w-sm">
+          <Input
+            type="password" autoComplete="new-password" value={password}
+            onChange={(e) => setPassword(e.target.value)} className="w-full"
+          />
+        </Field>
+        <div className="flex items-center gap-3">
+          <Button>Update password</Button>
+          {pwMsg && <span className="text-sm text-zinc-400">{pwMsg}</span>}
+        </div>
       </form>
+
+      <Button variant="ghost" onClick={() => supabase.auth.signOut()} className="-ml-4">
+        <LogOut className="size-4" />
+        Sign out
+      </Button>
     </div>
   )
 }

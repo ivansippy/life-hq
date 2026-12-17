@@ -1,6 +1,10 @@
 import { useState } from 'react'
+import { X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { money, localDate } from '../lib/format'
+import { dayMonth } from '../lib/dates'
+import { cx, label, surface } from '../lib/styles'
+import { Button, ErrorText, IconButton, Input, Progress, Select } from './ui'
 
 export type TripExpense = {
   id: string
@@ -22,7 +26,6 @@ export type Trip = {
 }
 
 const CATEGORIES = ['lodging', 'travel', 'food', 'entry_fees', 'equipment', 'other']
-const input = 'rounded-lg bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm'
 
 export default function TripCard({ trip, onChange }: { trip: Trip; onChange: () => void }) {
   const [amount, setAmount] = useState('')
@@ -65,61 +68,68 @@ export default function TripCard({ trip, onChange }: { trip: Trip; onChange: () 
   const daysOut = Math.round(
     (new Date(trip.start_date).getTime() - new Date(today).getTime()) / 86_400_000,
   )
-  const dates = trip.start_date === trip.end_date ? trip.start_date : `${trip.start_date} → ${trip.end_date}`
+  const dates =
+    trip.start_date === trip.end_date
+      ? dayMonth(trip.start_date)
+      : `${dayMonth(trip.start_date)} to ${dayMonth(trip.end_date)}`
 
   return (
-    <section className="rounded-xl bg-zinc-900 p-4 space-y-3">
+    <section className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
       <div className="flex items-start gap-3">
-        <div className="flex-1">
-          <h2 className="font-semibold">{trip.name}</h2>
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 className="font-semibold text-zinc-50">{trip.name}</h2>
           <p className="text-sm text-zinc-400">
-            {trip.destination && `${trip.destination} · `}{dates}
+            {[trip.destination, dates].filter(Boolean).join(', ')}
           </p>
           {daysOut > 0 && <p className="text-xs text-zinc-500">In {daysOut} days</p>}
         </div>
         <div className="text-right">
-          <p className={`font-semibold ${over ? 'text-red-400' : ''}`}>{money(total)}</p>
-          {budget != null && <p className="text-xs text-zinc-500">of {money(budget)}</p>}
+          <p className={cx('font-semibold tabular-nums', over && 'text-red-400')}>{money(total)}</p>
+          {budget != null && <p className="text-xs text-zinc-500 tabular-nums">of {money(budget)}</p>}
         </div>
       </div>
 
-      {budget != null && (
-        <div className="h-1.5 rounded-full bg-zinc-950 overflow-hidden">
-          <div className={`h-full ${over ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} />
-        </div>
+      {budget != null && <Progress pct={pct} tone={over ? 'red' : 'green'} />}
+
+      {trip.expenses.length > 0 && (
+        <ul className="-mx-1 divide-y divide-white/[0.04]">
+          {trip.expenses.map((x) => (
+            <li key={x.id} className="flex items-center gap-3 px-1 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate">
+                {x.memo && x.memo !== x.category ? (
+                  <>
+                    {x.memo}
+                    <span className="ml-2 text-zinc-500">{label(x.category).toLowerCase()}</span>
+                  </>
+                ) : (
+                  label(x.category)
+                )}
+              </span>
+              <span className="tabular-nums">{money(Number(x.amount))}</span>
+              <IconButton label="Delete expense" danger onClick={() => removeExpense(x.id)} className="-my-1">
+                <X className="size-4" />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
       )}
 
-      <ul className="space-y-1">
-        {trip.expenses.map((x) => (
-          <li key={x.id} className="flex items-center gap-2 text-sm">
-            <span className="flex-1 truncate">
-              {x.memo}
-              <span className="text-zinc-500"> · {x.category.replace('_', ' ')}</span>
-            </span>
-            <span>{money(Number(x.amount))}</span>
-            <button onClick={() => removeExpense(x.id)} aria-label="Delete" className="text-zinc-600 hover:text-red-400">
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-
       <form onSubmit={addExpense} className="flex flex-wrap gap-2">
-        <input
+        <Input
           type="number" inputMode="decimal" step="0.01" placeholder="$"
-          value={amount} onChange={(e) => setAmount(e.target.value)} className={`${input} w-20`}
+          value={amount} onChange={(e) => setAmount(e.target.value)} className="w-24" aria-label="Amount"
         />
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className={input}>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
-        </select>
-        <input placeholder="What for?" value={memo} onChange={(e) => setMemo(e.target.value)} className={`${input} flex-1 min-w-24`} />
-        <button className="rounded-lg bg-zinc-800 px-3 py-1 text-sm">Add</button>
+        <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+          {CATEGORIES.map((c) => <option key={c} value={c}>{label(c)}</option>)}
+        </Select>
+        <Input placeholder="What for?" value={memo} onChange={(e) => setMemo(e.target.value)} className="min-w-24 flex-1" />
+        <Button>Add</Button>
       </form>
-      {error && <p className="text-red-400 text-sm">{error}</p>}
+      {error && <ErrorText>{error}</ErrorText>}
 
-      <button onClick={removeTrip} className="text-xs text-zinc-600 hover:text-red-400">
+      <Button variant="danger" size="sm" onClick={removeTrip} className="-ml-3">
         Delete trip
-      </button>
+      </Button>
     </section>
   )
 }

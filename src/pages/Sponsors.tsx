@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { cx, surface } from '../lib/styles'
 import SponsorCard, { type Sponsor } from '../components/SponsorCard'
+import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, Segmented } from '../components/ui'
 
-const input = 'rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2'
+const SUPPORT = [
+  { value: 'product', label: 'Product' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'both', label: 'Both' },
+] as const
 
 export default function Sponsors() {
   const [sponsors, setSponsors] = useState<Sponsor[]>([])
@@ -49,51 +55,49 @@ export default function Sponsors() {
   const open = sponsors.flatMap((s) => s.deliverables).filter((d) => d.status !== 'done').length
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold">Sponsors</h1>
-        <span className="text-sm text-zinc-400">{open} open deliverables</span>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Sponsors"
+        subtitle={`${open} open deliverable${open === 1 ? '' : 's'}`}
+      />
 
       {showForm ? (
-        <form onSubmit={addSponsor} className="rounded-xl border border-zinc-900 p-4 space-y-3">
-          <input placeholder="Sponsor name" value={name} onChange={(e) => setName(e.target.value)} className={`${input} w-full`} />
-          <div className="flex gap-2">
-            {(['product', 'cash', 'both'] as const).map((t) => (
-              <button
-                key={t} type="button" onClick={() => setSupportType(t)}
-                className={`rounded-lg px-3 py-1 text-sm ${supportType === t ? 'bg-zinc-100 text-zinc-950' : 'bg-zinc-900 text-zinc-400'}`}
-              >
-                {t}
-              </button>
-            ))}
+        <form onSubmit={addSponsor} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
+          <h2 className="font-medium">New sponsor</h2>
+          <Field label="Name">
+            <Input value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
+          </Field>
+          <div className="space-y-1.5">
+            <p className="text-sm text-zinc-400">Support</p>
+            <Segmented options={SUPPORT} value={supportType} onChange={setSupportType} />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-3">
             {supportType !== 'product' && (
-              <input type="number" inputMode="decimal" placeholder="Cash value ($)" value={cash} onChange={(e) => setCash(e.target.value)} className={input} />
+              <Field label="Cash value ($)">
+                <Input type="number" inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} className="w-full" />
+              </Field>
             )}
             {supportType !== 'cash' && (
-              <input type="number" inputMode="decimal" placeholder="Product value ($)" value={product} onChange={(e) => setProduct(e.target.value)} className={input} />
+              <Field label="Product value ($)">
+                <Input type="number" inputMode="decimal" value={product} onChange={(e) => setProduct(e.target.value)} className="w-full" />
+              </Field>
             )}
-            <label className="col-span-2 text-sm text-zinc-500">
-              Contract ends
-              <input type="date" value={contractEnd} onChange={(e) => setContractEnd(e.target.value)} className={`${input} w-full mt-1`} />
-            </label>
+            <Field label="Contract ends" className="col-span-2">
+              <Input type="date" value={contractEnd} onChange={(e) => setContractEnd(e.target.value)} className="w-full" />
+            </Field>
           </div>
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-          <div className="flex gap-2">
-            <button className="flex-1 rounded-lg bg-emerald-500 text-zinc-950 font-medium py-2">Save sponsor</button>
-            <button type="button" onClick={() => setShowForm(false)} className="rounded-lg px-4 text-zinc-400">Cancel</button>
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>Cancel</Button>
+            <Button variant="primary">Save sponsor</Button>
           </div>
         </form>
       ) : (
-        <button onClick={() => setShowForm(true)} className="w-full rounded-xl border border-dashed border-zinc-800 py-3 text-zinc-400">
-          + Add sponsor
-        </button>
+        <AddButton onClick={() => setShowForm(true)}>Add sponsor</AddButton>
       )}
 
       {sponsors.map((s) => <SponsorCard key={s.id} sponsor={s} onChange={load} />)}
-      {sponsors.length === 0 && <p className="text-zinc-500 text-sm">No sponsors yet.</p>}
+      {sponsors.length === 0 && <Muted>No sponsors yet.</Muted>}
     </div>
   )
 }

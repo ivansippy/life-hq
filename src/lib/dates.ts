@@ -27,3 +27,13 @@ export function daysBetween(a: string, b: string) {
 export function shortDate(date: string) {
   return parse(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
+
+/** "Dec 17" */
+export function dayMonth(date: string) {
+  return parse(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+/** "Thursday, December 17" */
+export function longDate(date: string) {
+  return parse(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+}

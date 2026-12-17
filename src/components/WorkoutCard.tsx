@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import Card from './Card'
+import { ErrorText, Muted } from './ui'
 
 type Workout = {
   name: string
@@ -29,61 +31,65 @@ export default function WorkoutCard({ date }: { date: string }) {
   useEffect(() => {
     supabase.functions
       .invoke<Data>('todays-workout', { body: { date } })
-      .then(({ data, error }) =>
-        error ? setError(error.message) : setData(data),
-      )
+      .then(({ data, error }) => (error ? setError(error.message) : setData(data)))
   }, [date])
 
-  if (error) return <p className="text-red-400 text-sm">Workout: {error}</p>
-  if (!data)
-    return (
-      <div className="rounded-xl bg-zinc-900 p-4 text-zinc-500">
-        Loading workout…
-      </div>
-    )
+  const form =
+    data?.form != null ? (
+      <span className="text-xs text-zinc-400">
+        Form <span className="text-zinc-200 tabular-nums">{data.form > 0 ? '+' : ''}{data.form}</span>
+        <span className="text-zinc-500">, {formLabel(data.form).toLowerCase()}</span>
+      </span>
+    ) : null
+
+  const stats = data
+    ? ([
+        ['Fitness', data.fitness],
+        ['Fatigue', data.fatigue],
+        ['eFTP', data.eftp != null ? `${data.eftp} W` : null],
+      ] as const).filter(([, v]) => v != null)
+    : []
 
   return (
-    <section className="rounded-xl bg-zinc-900 p-4 space-y-3">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-sm uppercase tracking-wide text-zinc-500">
-          Workout
-        </h2>
-        {data.form != null && (
-          <span className="text-sm text-zinc-400">
-            Form {data.form > 0 ? '+' : ''}
-            {data.form} · {formLabel(data.form)}
-          </span>
-        )}
-      </div>
-
-      {data.workouts.length === 0 ? (
-        <p className="text-zinc-400">Nothing planned today.</p>
+    <Card title="Workout" action={form}>
+      {error ? (
+        <ErrorText>{error}</ErrorText>
+      ) : !data ? (
+        <Muted>Loading…</Muted>
       ) : (
-        data.workouts.map((w, i) => (
-          <div key={i}>
-            <p className="font-medium">{w.name}</p>
-            <p className="text-sm text-zinc-400">
-              {w.seconds ? `${Math.round(w.seconds / 60)} min` : ''}
-              {w.load ? ` · load ${w.load}` : ''}
-            </p>
-            {w.description && (
-              <p className="text-sm text-zinc-400 whitespace-pre-line mt-1">
-                {w.description}
-              </p>
-            )}
-          </div>
-        ))
-      )}
+        <>
+          {data.workouts.length === 0 ? (
+            <p className="text-zinc-300">Nothing planned today.</p>
+          ) : (
+            data.workouts.map((w, i) => (
+              <div key={i} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="font-medium text-zinc-50">{w.name}</p>
+                  <p className="shrink-0 text-sm text-zinc-500 tabular-nums">
+                    {[w.seconds ? `${Math.round(w.seconds / 60)} min` : '', w.load ? `load ${w.load}` : '']
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                </div>
+                {w.description && (
+                  <p className="text-sm leading-relaxed whitespace-pre-line text-zinc-400">{w.description}</p>
+                )}
+              </div>
+            ))
+          )}
 
-      <p className="text-xs text-zinc-500">
-        {[
-          data.fitness != null && `Fitness ${data.fitness}`,
-          data.fatigue != null && `Fatigue ${data.fatigue}`,
-          data.eftp != null && `eFTP ${data.eftp} W`,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </p>
-    </section>
+          {stats.length > 0 && (
+            <dl className="grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-3">
+              {stats.map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-xs text-zinc-500">{k}</dt>
+                  <dd className="text-sm font-medium text-zinc-200 tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+    </Card>
   )
 }
