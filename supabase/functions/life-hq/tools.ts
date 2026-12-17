@@ -298,4 +298,39 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     if (!res.ok) throw new Error(body.error ?? `plan-schedule returned ${res.status}`)
     return ok(body)
   })
+    server.registerTool('list_leads', {
+    description:
+      'Outreach pipeline leads (client prospects, job leads, sponsor prospects) with research notes and drafted messages. Default: drafted leads plus follow-ups due.',
+    inputSchema: z.object({
+      track: z.enum(['client', 'job', 'sponsor']).optional(),
+      status: z.enum(['new', 'drafted', 'sent', 'replied', 'won', 'passed', 'active']).default('active'),
+    }),
+    annotations: READ,
+  }, async ({ track, status }) => {
+    let q = supabase.from('leads')
+      .select('id, track, name, contact_name, contact_email, contact_channel, url, why, source_urls, draft_subject, draft_body, status, follow_up_on, notes')
+    if (track) q = q.eq('track', track)
+    q = status === 'active'
+      ? q.or(`status.eq.drafted,status.eq.new,and(status.eq.sent,follow_up_on.lte.${denverToday()})`)
+      : q.eq('status', status)
+    return ok(must(await q.order('created_at', { ascending: false }).limit(50)))
+  })
+
+  server.registerTool('update_lead', {
+    description:
+      "Update an outreach lead: rewrite its draft, add notes, or change status/follow-up. Drafts must follow Ivan's outreach rules and voice. Never mark a lead 'sent' unless Ivan confirms he sent it.",
+    inputSchema: z.object({
+      id: z.uuid(),
+      draft_subject: z.string().max(300).optional(),
+      draft_body: z.string().max(5000).optional(),
+      notes: z.string().max(2000).optional(),
+      status: z.enum(['new', 'drafted', 'sent', 'replied', 'won', 'passed']).optional(),
+      follow_up_on: DateStr.nullable().optional(),
+    }),
+  }, async ({ id, ...fields }) => {
+    if (Object.keys(fields).length === 0) throw new Error('Nothing to update')
+    return ok(must(await supabase.from('leads')
+      .update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id)
+      .select('id, name, status, follow_up_on').single()))
+  })
 }

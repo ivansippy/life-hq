@@ -11,6 +11,7 @@ import Trips from './pages/Trips'
 import Settings from './pages/Settings'
 import Work from './pages/Work'
 import OAuthConsent from './pages/OAuthConsent'
+import Outreach from './pages/Outreach'
 
 
 
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="trips" element={<Trips />} />
           <Route path="settings" element={<Settings />} />
           <Route path="work" element={<Work />} />
+          <Route path="outreach" element={<Outreach />} />
         </Route>
       </Routes>
     </BrowserRouter>

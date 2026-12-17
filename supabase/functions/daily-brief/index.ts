@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   const nextMonth = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10)
   const daysLeftInMonth = Math.round((Date.parse(nextMonth) - Date.parse(today)) / 86_400_000)
 
-  const [settings, todays, atRisk, deliverables, income, trip, training] = await Promise.all([
+  const [settings, todays, atRisk, deliverables, income, trip, training, outreach] = await Promise.all([
     supabase.from('settings')
       .select('about_me, weekday_minutes, weekend_minutes, monthly_target')
       .eq('user_id', userId).single(),
@@ -72,6 +72,10 @@ Deno.serve(async (req) => {
       .eq('user_id', userId).gte('end_date', today)
       .order('start_date').limit(1).maybeSingle(),
     trainingSnapshot(today),
+    supabase.from('leads')
+      .select('track, status, follow_up_on')
+      .eq('user_id', userId)
+      .or(`status.eq.drafted,and(status.eq.sent,follow_up_on.lte.${today})`),
   ])
 
   const s = settings.data
@@ -86,6 +90,7 @@ Deno.serve(async (req) => {
     training,
     todays_tasks: todays.data ?? [],
     at_risk_tasks: atRisk.data ?? [],
+    outreach_queue: outreach.data ?? [],
     deliverables_next_7_days: deliverables.data ?? [],
     money: { earned_this_month: earned, monthly_target: target, days_left_in_month: daysLeftInMonth },
     next_trip: trip.data
@@ -109,7 +114,8 @@ Rules:
 - "money": one line on progress toward the monthly target and the pace needed.
 - "headline": one punchy line that sums up the day. "closer": one short, genuine line, no hype.
 - Voice: direct, casual, concise, like a sharp friend who knows his calendar. No hyphens in prose. No emojis.
-- On a hard training day, steer him toward lighter work. If the day looks empty, say so plainly.`
+- On a hard training day, steer him toward lighter work. If the day looks empty, say so plainly.
+- If outreach_queue has drafted leads or follow-ups due, add ONE heads_up line with counts by track (e.g. "4 client drafts and 2 sponsor follow-ups waiting"). Don't list each lead.`
 
   try {
     const brief = await claudeJSON<Brief>({
