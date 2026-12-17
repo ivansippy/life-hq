@@ -1,0 +1,301 @@
+import type { McpServer } from '@modelcontextprotocol/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import { addDays } from '../_shared/scheduler.ts'
+
+const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+const denverToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })
+const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] })
+const READ = { readOnlyHint: true }
+
+const monthBounds = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number)
+  return { start: `${ym}-01`, end: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) }
+}
+
+export function registerTools(server: McpServer, supabase: SupabaseClient, authHeader: string) {
+  // Unwrap a Supabase result or throw, so Claude sees the real error message
+  const must = <T>(res: { data: T; error: { message: string } | null }): T => {
+    if (res.error) throw new Error(res.error.message)
+    return res.data
+  }
+  const userId = async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Not signed in')
+    return user.id
+  }
+
+  // ───────── Read ─────────
+
+  server.registerTool('get_profile', {
+    description: "Ivan's About Me profile, daily work capacity (minutes) and monthly income target.",
+    inputSchema: z.object({}),
+    annotations: READ,
+  }, async () =>
+    ok(must(await supabase.from('settings').select('about_me, weekday_minutes, weekend_minutes, monthly_target').single())))
+
+  server.registerTool('get_today', {
+    description:
+      'Snapshot of one day (default today, Denver time): scheduled tasks, at-risk tasks, sponsor deliverables due within 7 days, month income vs target, next trip, and the morning brief if one exists.',
+    inputSchema: z.object({ date: DateStr.optional() }),
+    annotations: READ,
+  }, async ({ date }) => {
+    const day = date ?? denverToday()
+    const { start, end } = monthBounds(day.slice(0, 7))
+    const [tasks, atRisk, deliverables, income, settings, trip, brief] = await Promise.all([
+      supabase.from('tasks').select('id, title, area, est_minutes, done, at_risk, due_date, projects ( name )').eq('scheduled_for', day),
+      supabase.from('tasks').select('id, title, due_date, scheduled_for').eq('at_risk', true).eq('done', false),
+      supabase.from('deliverables').select('id, type, due_date, status, notes, sponsors ( name )')
+        .neq('status', 'done').not('due_date', 'is', null).lte('due_date', addDays(day, 7)).order('due_date'),
+      supabase.from('income').select('amount').gte('received_on', start).lt('received_on', end),
+      supabase.from('settings').select('monthly_target').single(),
+      supabase.from('trips').select('id, name, destination, start_date, end_date, budget')
+        .gte('end_date', day).order('start_date').limit(1).maybeSingle(),
+      supabase.from('briefs').select('content').eq('brief_date', day).maybeSingle(),
+    ])
+    return ok({
+      date: day,
+      tasks: must(tasks),
+      at_risk: must(atRisk),
+      deliverables_next_7_days: must(deliverables),
+      money: {
+        earned_this_month: must(income).reduce((sum: number, r: any) => sum + Number(r.amount), 0),
+        monthly_target: Number(must(settings).monthly_target),
+      },
+      next_trip: must(trip),
+      brief: must(brief)?.content ?? null,
+    })
+  })
+
+  server.registerTool('list_tasks', {
+    description: 'List tasks (default: open). Filter by area, project, or scheduled date range.',
+    inputSchema: z.object({
+      status: z.enum(['open', 'done', 'all']).default('open'),
+      area: z.enum(['racing', 'work']).optional(),
+      project_id: z.uuid().optional(),
+      scheduled_from: DateStr.optional(),
+      scheduled_to: DateStr.optional(),
+      limit: z.number().int().min(1).max(200).default(50),
+    }),
+    annotations: READ,
+  }, async (a) => {
+    let q = supabase.from('tasks')
+      .select('id, title, area, est_minutes, due_date, scheduled_for, done, at_risk, pinned, deliverable_id, projects ( id, name )')
+    if (a.status !== 'all') q = q.eq('done', a.status === 'done')
+    if (a.area) q = q.eq('area', a.area)
+    if (a.project_id) q = q.eq('project_id', a.project_id)
+    if (a.scheduled_from) q = q.gte('scheduled_for', a.scheduled_from)
+    if (a.scheduled_to) q = q.lte('scheduled_for', a.scheduled_to)
+    return ok(must(await q.order('scheduled_for', { nullsFirst: false }).limit(a.limit)))
+  })
+
+  server.registerTool('list_projects', {
+    description: 'Active freelance projects with client, deadline, quoted amount, open task count and remaining estimated hours.',
+    inputSchema: z.object({}),
+    annotations: READ,
+  }, async () => {
+    const rows = must(await supabase.from('projects')
+      .select('id, name, deadline, quoted_amount, clients ( id, name ), tasks ( est_minutes, done )')
+      .eq('status', 'active').order('deadline', { nullsFirst: false }))
+    return ok(rows.map((p: any) => {
+      const open = p.tasks.filter((t: any) => !t.done)
+      return {
+        ...p,
+        tasks: undefined,
+        open_tasks: open.length,
+        remaining_hours: +(open.reduce((s: number, t: any) => s + (t.est_minutes ?? 0), 0) / 60).toFixed(2),
+      }
+    }))
+  })
+
+  server.registerTool('list_sponsors', {
+    description: 'Sponsors with support type, cash/product value, contract end, and their deliverables (open only unless include_done).',
+    inputSchema: z.object({ include_done: z.boolean().default(false) }),
+    annotations: READ,
+  }, async ({ include_done }) => {
+    const rows = must(await supabase.from('sponsors')
+      .select('id, name, support_type, cash_value, product_value, contract_end, deliverables ( id, type, due_date, status, notes )')
+      .order('name'))
+    return ok(include_done ? rows : rows.map((s: any) => ({
+      ...s, deliverables: s.deliverables.filter((d: any) => d.status !== 'done'),
+    })))
+  })
+
+  server.registerTool('get_money', {
+    description: 'Income and expense entries for a month (YYYY-MM, default this month) with totals and the monthly target.',
+    inputSchema: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }),
+    annotations: READ,
+  }, async ({ month }) => {
+    const ym = month ?? denverToday().slice(0, 7)
+    const { start, end } = monthBounds(ym)
+    const [inc, exp, s] = await Promise.all([
+      supabase.from('income').select('id, source_type, memo, amount, received_on').gte('received_on', start).lt('received_on', end).order('received_on'),
+      supabase.from('expenses').select('id, category, memo, amount, spent_on, trip_id').gte('spent_on', start).lt('spent_on', end).order('spent_on'),
+      supabase.from('settings').select('monthly_target').single(),
+    ])
+    const income = must(inc), expenses = must(exp)
+    const sum = (rows: any[]) => rows.reduce((t, r) => t + Number(r.amount), 0)
+    return ok({
+      month: ym,
+      earned: sum(income), spent: sum(expenses), net: sum(income) - sum(expenses),
+      monthly_target: Number(must(s).monthly_target),
+      income, expenses,
+    })
+  })
+
+  server.registerTool('list_trips', {
+    description: 'Upcoming trips (and past ones if include_past) with budget and total spent.',
+    inputSchema: z.object({ include_past: z.boolean().default(false) }),
+    annotations: READ,
+  }, async ({ include_past }) => {
+    let q = supabase.from('trips').select('id, name, destination, start_date, end_date, budget, notes, expenses ( amount )')
+    if (!include_past) q = q.gte('end_date', denverToday())
+    const rows = must(await q.order('start_date'))
+    return ok(rows.map((t: any) => ({
+      ...t, expenses: undefined,
+      spent: t.expenses.reduce((s: number, x: any) => s + Number(x.amount), 0),
+    })))
+  })
+
+  // ───────── Write ─────────
+
+  server.registerTool('update_profile', {
+    description:
+      "Update Life HQ settings. about_me is what the planner and morning brief read about Ivan: keep it accurate, current and work/training focused, and leave out sensitive personal details. It REPLACES the whole text, so read get_profile first and send the full updated version.",
+    inputSchema: z.object({
+      about_me: z.string().max(20000).optional(),
+      weekday_hours: z.number().min(0).max(12).optional(),
+      weekend_hours: z.number().min(0).max(12).optional(),
+      monthly_target: z.number().min(0).optional(),
+    }),
+  }, async (a) => {
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
+    if (a.about_me !== undefined) patch.about_me = a.about_me
+    if (a.weekday_hours !== undefined) patch.weekday_minutes = Math.round(a.weekday_hours * 60)
+    if (a.weekend_hours !== undefined) patch.weekend_minutes = Math.round(a.weekend_hours * 60)
+    if (a.monthly_target !== undefined) patch.monthly_target = a.monthly_target
+    return ok(must(await supabase.from('settings').update(patch).eq('user_id', await userId())
+      .select('about_me, weekday_minutes, weekend_minutes, monthly_target').single()))
+  })
+
+  server.registerTool('create_project', {
+    description: 'Create a freelance project. Reuses the client if one with this name exists, otherwise creates it.',
+    inputSchema: z.object({
+      client_name: z.string().min(1).max(200),
+      project_name: z.string().min(1).max(200),
+      deadline: DateStr.optional(),
+      quoted_amount: z.number().min(0).optional(),
+    }),
+  }, async (a) => {
+    const existing = must(await supabase.from('clients').select('id, name').ilike('name', a.client_name).limit(1))
+    const clientId = existing[0]?.id
+      ?? must(await supabase.from('clients').insert({ name: a.client_name }).select('id').single()).id
+    const project = must(await supabase.from('projects').insert({
+      client_id: clientId, name: a.project_name,
+      deadline: a.deadline ?? null, quoted_amount: a.quoted_amount ?? null,
+    }).select('id, name, deadline').single())
+    return ok({ client_id: clientId, client_reused: !!existing[0], project })
+  })
+
+  server.registerTool('add_tasks', {
+    description:
+      'Add tasks. For project work pass project_id and give every task est_minutes (15-240 works best) so the scheduler can place it. Call replan_schedule afterwards.',
+    inputSchema: z.object({
+      project_id: z.uuid().optional(),
+      tasks: z.array(z.object({
+        title: z.string().min(1).max(200),
+        est_minutes: z.number().int().min(5).max(480).optional(),
+        due_date: DateStr.optional(),
+        area: z.enum(['work', 'racing']).default('work'),
+      })).min(1).max(30),
+    }),
+  }, async ({ project_id, tasks }) =>
+    ok(must(await supabase.from('tasks')
+      .insert(tasks.map((t) => ({ ...t, project_id: project_id ?? null })))
+      .select('id, title, est_minutes, due_date'))))
+
+  server.registerTool('update_task', {
+    description:
+      'Change a task: mark done, rename, re-estimate, change due date, or move it to a day. Moving a task without pinned=true lets the next replan move it again.',
+    inputSchema: z.object({
+      id: z.uuid(),
+      title: z.string().min(1).max(200).optional(),
+      done: z.boolean().optional(),
+      est_minutes: z.number().int().min(5).max(480).nullable().optional(),
+      due_date: DateStr.nullable().optional(),
+      scheduled_for: DateStr.nullable().optional(),
+      pinned: z.boolean().optional(),
+    }),
+  }, async ({ id, ...fields }) => {
+    if (Object.keys(fields).length === 0) throw new Error('Nothing to update')
+    return ok(must(await supabase.from('tasks').update(fields).eq('id', id)
+      .select('id, title, est_minutes, due_date, scheduled_for, pinned, done').single()))
+  })
+
+  server.registerTool('add_deliverable', {
+    description: "Add a sponsor deliverable. A matching task is created automatically. sponsor_name can be partial (e.g. 'vittoria').",
+    inputSchema: z.object({
+      sponsor_name: z.string().min(1),
+      type: z.enum(['post', 'story', 'video', 'appearance', 'report']),
+      due_date: DateStr.optional(),
+      notes: z.string().max(500).optional(),
+    }),
+  }, async (a) => {
+    const matches = must(await supabase.from('sponsors').select('id, name').ilike('name', `%${a.sponsor_name}%`))
+    if (matches.length !== 1) {
+      const all = must(await supabase.from('sponsors').select('name'))
+      throw new Error(
+        `${matches.length === 0 ? 'No sponsor matches' : 'Several sponsors match'} "${a.sponsor_name}". Sponsors: ${all.map((s: any) => s.name).join(', ')}`,
+      )
+    }
+    const row = must(await supabase.from('deliverables').insert({
+      sponsor_id: matches[0].id, type: a.type, due_date: a.due_date ?? null, notes: a.notes ?? null,
+    }).select('id, type, due_date').single())
+    return ok({ sponsor: matches[0].name, deliverable: row, note: 'Matching task created automatically.' })
+  })
+
+  server.registerTool('log_income', {
+    description: 'Log money received.',
+    inputSchema: z.object({
+      amount: z.number().positive(),
+      source_type: z.enum(['job', 'client', 'sponsor', 'other']),
+      memo: z.string().max(200).optional(),
+      received_on: DateStr.optional(),
+    }),
+  }, async (a) =>
+    ok(must(await supabase.from('income').insert({
+      amount: a.amount, source_type: a.source_type, memo: a.memo ?? null,
+      received_on: a.received_on ?? denverToday(),
+    }).select('id, amount, source_type, received_on').single())))
+
+  server.registerTool('log_expense', {
+    description: 'Log an expense, optionally attached to a trip (use list_trips for the id).',
+    inputSchema: z.object({
+      amount: z.number().positive(),
+      category: z.enum(['lodging', 'travel', 'food', 'entry_fees', 'equipment', 'other']),
+      memo: z.string().min(1).max(200),
+      spent_on: DateStr.optional(),
+      trip_id: z.uuid().optional(),
+    }),
+  }, async (a) =>
+    ok(must(await supabase.from('expenses').insert({
+      amount: a.amount, category: a.category, memo: a.memo,
+      spent_on: a.spent_on ?? denverToday(), trip_id: a.trip_id ?? null,
+    }).select('id, amount, category, spent_on, trip_id').single())))
+
+  server.registerTool('replan_schedule', {
+    description:
+      "Rebuild Ivan's 2-week work schedule around his training: places open estimated tasks on days by deadline. Pinned tasks stay put.",
+    inputSchema: z.object({ date: DateStr.optional() }),
+  }, async ({ date }) => {
+    // Reuses your plan-schedule function, passing Claude's login token through
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/plan-schedule`, {
+      method: 'POST',
+      headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ today: date ?? denverToday() }),
+    })
+    const body = await res.json()
+    if (!res.ok) throw new Error(body.error ?? `plan-schedule returned ${res.status}`)
+    return ok(body)
+  })
+}

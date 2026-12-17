@@ -519,6 +519,18 @@
       "verify_jwt": false,
       "import_map": "./functions/daily-brief/deno.json",
       "entrypoint": "./functions/daily-brief/index.ts"
+    },
+    "life-hq": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/life-hq/deno.json",
+      "entrypoint": "./functions/life-hq/index.ts"
+    },
+    "outreach-research": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/outreach-research/deno.json",
+      "entrypoint": "./functions/outreach-research/index.ts"
     }
   }
 }
