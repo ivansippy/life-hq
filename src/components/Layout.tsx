@@ -23,9 +23,10 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <button onClick={() => supabase.auth.signOut()} className="ml-auto text-sm text-zinc-500">
+        <button onClick={() => supabase.auth.signOut()} className="text-sm text-zinc-500">
           Sign out
         </button>
+        <NavLink to="/settings" className={(s) => `ml-auto text-sm ${linkClass(s)}`}>Settings</NavLink>
       </header>
 
       <main className="max-w-2xl mx-auto p-6 pb-24 sm:pb-6">

@@ -8,6 +8,9 @@ import Today from './pages/Today'
 import Money from './pages/Money'
 import Sponsors from './pages/Sponsors'
 import Trips from './pages/Trips'
+import Settings from './pages/Settings'
+
+
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -35,6 +38,7 @@ export default function App() {
           <Route path="money" element={<Money />} />
           <Route path="sponsors" element={<Sponsors />} />
           <Route path="trips" element={<Trips />} />
+          <Route path="settings" element={<Settings />} />
         </Route>
       </Routes>
     </BrowserRouter>
