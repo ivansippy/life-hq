@@ -1,0 +1,205 @@
+# Life HQ — project brief for Claude Code
+
+Life HQ is Ivan Sippy's personal all-in-one assistant app. Ivan is an elite XCO/XCC and cyclocross racer in Durango, CO who also runs a freelance web/IT business (Waterfall Digital). The app tracks his **racing life** (training, sponsors, deliverables, trips, money) and his **work life** (tasks, client projects, income, outreach), plans his work around his training, and uses Claude to brief him, plan projects, find leads, and learn how he works over time.
+
+It's also a learning project: Ivan built most of this step by step and wants to understand every change. **Explain what you change and why in plain language as you go**, briefly, concept first.
+
+---
+
+## How to work in this repo
+
+- **Ask before anything destructive**: dropping or altering columns with data, deleting rows, rotating secrets, deleting cron jobs, or force-pushing.
+- **Never commit secrets.** `.env.local` and Supabase secrets stay out of git.
+- **Run `npm run build` before every push.** Vercel builds production on every push to `main`; type errors fail the deploy.
+- Small commits with clear messages. Push to `main` deploys automatically.
+- Writing style for any user-facing copy or AI prompts: direct, plain, concise, no hyphens in prose, no emojis.
+
+### Owner decisions (don't undo these)
+
+- **No learnings panel UI.** The shared `learnings` memory is managed through Claude (MCP connector), not a screen.
+- **Outreach "Open in email" stays a `mailto:` link** (default mail app). A Gmail compose version was tried and rejected.
+- **Nothing ever auto-sends email or messages.** AI only drafts; Ivan reviews and sends.
+- **Weekly review applies learnings directly** (status `active`), and the Monday brief tells him what changed. He undoes anything wrong via Claude.
+- **Training always comes first.** Never schedule work over training or suggest moving rides.
+
+---
+
+## Stack
+
+- **Frontend:** Vite + React 19 + TypeScript, Tailwind CSS v4 (`@import "tailwindcss"`, no config file), React Router v7 (import from `react-router`). Node 20.
+- **Backend:** Supabase (Postgres, Auth, Edge Functions on Deno, pg_cron, pg_net, Vault, OAuth 2.1 server).
+- **Hosting:** Vercel (auto-deploy from `main`, SPA rewrite in `vercel.json`).
+- **AI:** Claude API from Edge Functions. Model `claude-sonnet-5-5`, header `anthropic-version: 2026-10-21`, structured output via `output_config.format` with `type: "json_schema"`, web search tool `web_search_20250305`.
+- **Training data:** intervals.icu API (personal key, Basic auth with username `API_KEY`).
+- **Lint/format:** ESLint (Vite default) + Prettier (`semi: false`, `singleQuote: true`).
+
+Supabase project ref: `wbxcrfdrslbpvufpzzvf`
+
+---
+
+## Repo layout
+
+```
+scripts/
+  check-import-case.mjs    runs first in `npm run build`: fails if an import's capitalization
+                           doesn't match the file on disk (macOS ignores case, Vercel doesn't)
+src/
+  main.tsx                 ErrorBoundary around <App/>
+  App.tsx                  auth gate (session → routes, else <Login/>), routes
+  Login.tsx                email + password login, magic link fallback
+  lib/
+    supabase.ts            client (fails fast if env vars missing)
+    format.ts              money(), localDate()
+    dates.ts               monthRange(), addDays(), daysBetween(), shortDate()
+    config.ts              MONTHLY_TARGET (to be replaced by settings.monthly_target)
+    useToday.ts            live local date hook (visibilitychange + 60s tick)
+  pages/
+    Today.tsx              brief, workout, money, next trip, deliverables, Plan my week, tasks
+    Work.tsx               clients → projects → estimated tasks
+    Outreach.tsx           lead pipeline by track (client / job / sponsor)
+    Money.tsx              month income/expenses vs target
+    Sponsors.tsx           sponsors + deliverables
+    Trips.tsx              trips + linked expenses + budget
+    Settings.tsx           About Me, work hours, password
+    OAuthConsent.tsx       OAuth consent screen for the Claude connector (route outside Layout)
+  components/
+    Layout.tsx             header nav + mobile bottom tabs, ErrorBoundary around <Outlet/>
+    Crash.tsx              error fallback
+    Card.tsx               reusable card shell (title, optional link, children)
+    WorkoutCard, MoneyCard, NextTripCard, DeliverablesCard, BriefCard, PlanButton
+    ProjectCard, PlanWithClaude, SponsorCard, TripCard, LeadCard
+supabase/
+  config.jsonc             Supabase CLI config (see warning below)
+  functions/
+    _shared/http.ts        cors headers, json() helper
+    _shared/auth.ts        getCaller(): cron (x-cron-secret → service role) or app (user JWT)
+    _shared/claude.ts      claudeJSON(): structured-output call to Claude
+    _shared/intervals.ts   trainingByDay(), trainingSnapshot()
+    _shared/scheduler.ts   pure EDF scheduler: buildSchedule(), addDays(), isWeekend()
+    _shared/learnings.ts   learningsFor(): active learnings by scope for prompts
+    todays-workout/        workout + fitness/fatigue/form/eFTP for a date
+    plan-project/          Claude breaks a project description into tasks (uses 'planning' learnings)
+    plan-schedule/         places open estimated tasks on days (app + cron)
+    daily-brief/           Claude morning brief, saved to `briefs` (app + cron)
+    outreach-research/     web search research → drafted leads per track (app + cron)
+    life-hq/               remote MCP server for Claude (OAuth), tools in tools.ts
+```
+
+---
+
+## Database (all tables have RLS "owner only" on `user_id`, default `auth.uid()`)
+
+Schema changes so far were applied **by hand in the SQL Editor**, so there are no migration files yet (see backlog). Check the live DB read-only with `npx supabase db query --remote --read-only "<sql>"`.
+
+| Table | Purpose / key columns |
+|---|---|
+| `settings` | one row per user: `about_me`, `weekday_minutes` (240), `weekend_minutes` (120), `monthly_target` (4000), `client_icp`, `job_icp`, `sponsor_icp` |
+| `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
+| `clients` | `name`, `status` (lead/active/past), `email` |
+| `projects` | `client_id` (cascade), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
+| `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end` |
+| `deliverables` | `sponsor_id` (cascade), `type` (post/story/video/appearance/report), `due_date`, `status` (todo/drafted/done), `notes` |
+| `posts` | `deliverable_id` (set null), `platform`, `caption`, `scheduled_at`, `status` |
+| `income` | `source_type` (sponsor/client/job/other), `sponsor_id`, `client_id`, `amount`, `received_on`; check keeps FKs consistent with type |
+| `expenses` | `trip_id` (set null), `memo` (not null), `category`, `amount`, `spent_on` |
+| `trips` | `name`, `destination`, `start_date`, `end_date`, `budget`, `notes` |
+| `briefs` | `brief_date`, `content` jsonb; unique (user_id, brief_date) |
+| `leads` | `track` (client/job/sponsor), `name`, contact fields, `url`, `why`, `source_urls` text[], `draft_subject/body`, `status` (new/drafted/sent/replied/won/passed), `follow_up_on`; unique index (user_id, track, lower(name)) |
+
+**Planned, not yet in the live DB (as of 2026-12-17):**
+- `learnings` table: `scope`, `insight`, `evidence`, `source` (manual/claude_app/weekly_review), `status` (proposed/active/archived), `updated_at`. Code already reads it (`_shared/learnings.ts`, MCP tools); until it exists, prompts run without learnings and the MCP learnings tools error.
+- `tasks.actual_minutes`, `tasks.completed_at` + `task_completion` trigger.
+- `leads.ai_subject`, `leads.ai_body` (original AI draft).
+- `briefs.rating` (-1/1), `briefs.feedback`.
+
+**Triggers (live)**
+- `deliverable_created` (after insert on deliverables): creates a matching task (est by type; appearances pinned to due date).
+- `deliverable_updated` (after update on deliverables): syncs due date and done to the task.
+- `task_updated` (after update of done on tasks): syncs done back to the deliverable. `is distinct from` guards prevent loops.
+
+---
+
+## Edge Functions, secrets, schedules
+
+**All functions run with gateway JWT verification off** (`--no-verify-jwt`). Functions called by cron or doing their own auth need it, or cron/MCP calls 401. `plan-project` and `todays-workout` check the user themselves with `auth.getUser()`, so they are deployed the same way. Always pass the flag:
+
+```
+npx supabase functions deploy <name> --no-verify-jwt
+```
+
+The CLI asks for confirmation before deploying to production; in agent runs, ask Ivan, then re-run with `--yes`.
+
+**Function secrets** (names only): `ANTHROPIC_API_KEY`, `INTERVALS_API_KEY`, `INTERVALS_ATHLETE_ID`, `OWNER_USER_ID`, `CRON_SECRET`. `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` are provided automatically.
+
+**Vault secrets:** `project_url`, `cron_secret` (cron jobs read these).
+
+**Vercel env:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (baked in at build time; redeploy after changes).
+
+**pg_cron jobs** (UTC; Denver is UTC-7 in winter, UTC-6 in summer):
+
+| Job | Schedule | Calls |
+|---|---|---|
+| `outreach-client` | `0 11 * * 1,4` | outreach-research `{track:"client"}` |
+| `outreach-job` | `5 11 * * 1,4` | outreach-research `{track:"job"}` |
+| `outreach-sponsor` | `10 11 * * 1,4` | outreach-research `{track:"sponsor"}` |
+| `morning-plan` | `30 11 * * *` | plan-schedule |
+| `morning-brief` | `40 11 * * *` | daily-brief |
+| `weekly-review` | `0 3 * * 1` | weekly-review (Sunday 8pm Denver). **Planned: job, function and code don't exist yet.** |
+
+Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role key, which **bypasses RLS**, so every query on that path must filter `.eq('user_id', userId)`.
+
+**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `replan_schedule`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`. No delete tools on purpose.
+
+---
+
+## Conventions and gotchas
+
+- **Filename case:** imports must match filenames exactly, capitals included. macOS forgives mismatches, Vercel's Linux build doesn't. `scripts/check-import-case.mjs` enforces this in `npm run build`.
+- **Dates:** store and pass `YYYY-MM-DD` local dates. Use `toLocaleDateString('en-CA')` (via `localDate()`), never `toISOString()` for "today". Parse date-only strings with `date + 'T00:00'` so they're local, not UTC. On the server, cron "today" is `toLocaleDateString('en-CA', { timeZone: 'America/Denver' })`.
+- **Money** comes back from `numeric` columns possibly as strings: always `Number(x)` at the boundary.
+- **Derived values** (totals, percentages) are computed from fetched rows, never stored in separate state.
+- **Supabase updates need a filter** (safe-update is on): always `.eq(...)`.
+- **Request bodies are read once.** If a function needs the body before `getCaller()`, use `req.clone().json()`.
+- **Untyped embedded relations** need `as unknown as T` casts today. Generated types would fix this (backlog).
+- **`supabase/config.jsonc` is the real Supabase config, but do NOT run `supabase config push`.** It would overwrite live Auth settings from local defaults (e.g. re-enable public signups, which are deliberately OFF). Change Auth/OAuth settings in the dashboard.
+- Public signups are disabled; one user only. `shouldCreateUser: false` on OTP login too.
+- Prompts are specs: every AI feature has a system prompt with explicit rules. Keep "never invent tasks/contacts/facts" rules intact.
+- No Deno locally, so Edge Function code isn't type-checked before deploy. Read changes carefully; an undefined variable only shows up at runtime.
+
+---
+
+## Current status (checked 2026-12-17)
+
+**Done and working:** auth + RLS, Today page, workout card, routing/layout, Money, Sponsors, Trips, Vercel deploy, password login, error boundaries, live date hook, Today dashboard cards, deliverable→task triggers, Work page, Plan with Claude, scheduler + Plan my week, morning auto-plan cron, morning brief + cron, Life HQ MCP connector, outreach backend + Outreach page, `list_leads` / `update_lead` MCP tools, outreach queue in the daily brief, learnings code wired into daily-brief, outreach-research and plan-project.
+
+**Vercel failures on Dec 17 morning** were filename case mismatches (`useToday`, `BreifCard`), fixed in `f1a3c7f` and `1f65113`.
+
+**Not built yet:**
+1. `learnings` table + seed rows in the live DB.
+2. Learning loop signals: `tasks.actual_minutes` / `completed_at` + `task_completion` trigger; time chips on Today; `leads.ai_subject/ai_body` saved by outreach-research; brief rating/feedback UI and `briefs.rating/feedback` columns; daily-brief upsert resets rating.
+3. `weekly-review` function + cron job; daily-brief reads `learned_this_week`.
+
+---
+
+## Backlog, in priority order
+
+1. **Put the schema under version control.** `npx supabase db pull` to create a baseline migration from the live DB, commit it, and use migrations for all future schema changes (start with the `learnings` table). Confirm with Ivan before running anything that writes to the live DB.
+2. **Build the "not built yet" list above**, via migrations.
+3. **Lint clean.** `set-state-in-effect` in the pages' data loading, `any` in Edge Functions.
+4. **Generated types.** `npx supabase gen types typescript --project-id wbxcrfdrslbpvufpzzvf > src/lib/database.types.ts`, type the Supabase client, and remove `as unknown as` casts.
+5. **Small cleanups:** shared `Input`/`Button` components to replace repeated Tailwind strings; read the monthly target from `settings.monthly_target` everywhere (Money page, MoneyCard) and delete `lib/config.ts`; add the time chips to ProjectCard completions too.
+6. **Tests for the pure scheduler.** `deno test` for `_shared/scheduler.ts` (EDF ordering, big-task rule, at-risk flagging, weekend capacity).
+7. **TrainingPeaks gap.** Coach Rotem's planned workouts live in TrainingPeaks, which has no personal API. Find out if Ivan has TrainingPeaks Premium Calendar Sync into intervals.icu; otherwise propose options. Don't use cookie-scraping tools.
+8. **Custom SMTP (optional).** Free-tier Supabase can't edit email templates without custom SMTP. Resend on waterfalldigital.co would unlock templates and remove the auth email rate limit.
+9. **In-app chat agent (later).** A chat box in Life HQ where Claude uses tools over the user's data, reusing the MCP tool logic.
+
+---
+
+## Security notes
+
+- Keep the service-role path scoped by `user_id`. Keep OAuth consent route outside the auth Layout.
+- Never log full secrets or tokens.
+
+## Definition of done for any change
+
+`npm run build` passes, ESLint is clean, the Vercel deploy succeeds, any changed Edge Function is redeployed with `--no-verify-jwt`, and Ivan gets a short plain-language summary of what changed and why.

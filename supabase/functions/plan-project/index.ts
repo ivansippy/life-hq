@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
   }
 
   // The app's "memory": your profile and your past work
-  const [settingsRes, historyRes] = await Promise.all([
+  const [settingsRes, historyRes, learned] = await Promise.all([
     supabase.from('settings').select('about_me, weekday_minutes, weekend_minutes').single(),
     supabase
       .from('tasks')
@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
       .not('project_id', 'is', null)
       .order('created_at', { ascending: false })
       .limit(40),
+    learningsFor(supabase, user.id, ['planning']),
   ])
   const s = settingsRes.data
   const history = (historyRes.data ?? [])
