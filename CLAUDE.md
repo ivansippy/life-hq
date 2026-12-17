@@ -66,10 +66,11 @@ src/
     Layout.tsx             header nav + mobile bottom tabs, ErrorBoundary around <Outlet/>
     Crash.tsx              error fallback
     Card.tsx               reusable card shell (title, optional link, children)
-    WorkoutCard, MoneyCard, NextTripCard, DeliverablesCard, BriefCard, PlanButton
+    WorkoutCard, MoneyCard, NextTripCard, DeliverablesCard, BriefCard, InboxCard, PlanButton
     ProjectCard, PlanWithClaude, SponsorCard, TripCard, LeadCard
 supabase/
   config.jsonc             Supabase CLI config (see warning below)
+  migrations/              schema changes as SQL files (from 2026-12-17 on; no baseline of older tables yet)
   functions/
     _shared/http.ts        cors headers, json() helper
     _shared/auth.ts        getCaller(): cron (x-cron-secret → service role) or app (user JWT)
@@ -104,6 +105,7 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `expenses` | `trip_id` (set null), `memo` (not null), `category`, `amount`, `spent_on` |
 | `trips` | `name`, `destination`, `start_date`, `end_date`, `budget`, `notes` |
 | `briefs` | `brief_date`, `content` jsonb; unique (user_id, brief_date) |
+| `inbox_items` | important emails posted by the "Life HQ inbox sweep" scheduled Claude task (5:47am, 12:47pm Denver): `gmail_thread_id` (unique per user), sender, `subject`, `received_at`, `summary`, `why`, `priority` (high/normal), `category`, `draft_body`, `draft_url`, `thread_url`, `needs_decision`, `status` (open/done/dismissed). Shown by InboxCard on Today. |
 | `leads` | `track` (client/job/sponsor), `name`, contact fields, `url`, `why`, `source_urls` text[], `draft_subject/body`, `status` (new/drafted/sent/replied/won/passed), `follow_up_on`; unique index (user_id, track, lower(name)) |
 
 **Planned, not yet in the live DB (as of 2026-12-17):**
@@ -148,7 +150,7 @@ The CLI asks for confirmation before deploying to production; in agent runs, ask
 
 Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role key, which **bypasses RLS**, so every query on that path must filter `.eq('user_id', userId)`.
 
-**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `replan_schedule`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`. No delete tools on purpose.
+**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `replan_schedule`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`. No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
 
 ---
 
@@ -164,7 +166,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 - **`supabase/config.jsonc` is the real Supabase config, but do NOT run `supabase config push`.** It would overwrite live Auth settings from local defaults (e.g. re-enable public signups, which are deliberately OFF). Change Auth/OAuth settings in the dashboard.
 - Public signups are disabled; one user only. `shouldCreateUser: false` on OTP login too.
 - Prompts are specs: every AI feature has a system prompt with explicit rules. Keep "never invent tasks/contacts/facts" rules intact.
-- No Deno locally, so Edge Function code isn't type-checked before deploy. Read changes carefully; an undefined variable only shows up at runtime.
+- No Deno installed, but `npx -y deno@2 check index.ts` (run inside a function folder) type-checks Edge Function code. Do it before deploying. tools.ts has older strict-null errors (lines 62 to 254) that predate the inbox tools.
 
 ---
 

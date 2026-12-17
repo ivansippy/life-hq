@@ -376,4 +376,87 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       .update({ ...fields, updated_at: new Date().toISOString() }).eq('id', id)
       .select('id, scope, insight, status').single()))
   })
+
+  // ───────── Inbox (written by the "Life HQ inbox sweep" scheduled task) ─────────
+
+  const INBOX_FIELDS =
+    'gmail_thread_id, from_name, from_email, subject, received_at, summary, why, priority, category, draft_body, draft_url, thread_url, needs_decision, status, updated_at'
+  const Text = (max: number) => z.string().max(max).nullish()
+  // Links end up as <a href> on the Today screen, so only allow https
+  const Link = z.string().max(2000)
+    .refine((s) => s === '' || s.startsWith('https://'), 'Links must start with https://').nullish()
+  const blankToNull = (s: string | null | undefined) => (s == null || s.trim() === '' ? null : s)
+
+  server.registerTool('list_inbox_items', {
+    description:
+      'Emails the inbox sweep posted to Life HQ, newest first. Default: open items still waiting on Ivan.',
+    inputSchema: z.object({ status: z.enum(['open', 'done', 'dismissed', 'all']).default('open') }),
+    annotations: READ,
+  }, async ({ status }) => {
+    let q = supabase.from('inbox_items').select(`id, ${INBOX_FIELDS}, created_at`)
+    if (status !== 'all') q = q.eq('status', status)
+    return ok(must(await q.order('received_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false }).limit(100)))
+  })
+
+  server.registerTool('save_inbox_items', {
+    description:
+      "Post important emails to Ivan's Today screen. Upserts by gmail_thread_id, so re-saving a thread updates it and reopens it. Drafts are only drafts: never send email.",
+    inputSchema: z.object({
+      items: z.array(z.object({
+        gmail_thread_id: z.string().min(1).max(200),
+        from_name: Text(300),
+        from_email: Text(320),
+        subject: Text(1000),
+        received_at: z.string()
+          .refine((s) => s === '' || !Number.isNaN(Date.parse(s)), 'received_at must be an ISO date-time')
+          .nullish(),
+        summary: Text(2000),
+        why: Text(2000),
+        priority: z.enum(['high', 'normal']).default('normal'),
+        category: z.enum(['client', 'sponsor', 'racing', 'personal', 'other']).default('other'),
+        draft_body: Text(20000),
+        draft_url: Link,
+        thread_url: Link,
+        needs_decision: z.boolean().default(false),
+      })).min(1).max(30),
+    }),
+  }, async ({ items }) => {
+    const user_id = await userId()
+    const now = new Date().toISOString()
+    const rows = items.map((i) => ({
+      user_id,
+      gmail_thread_id: i.gmail_thread_id,
+      from_name: blankToNull(i.from_name),
+      from_email: blankToNull(i.from_email),
+      subject: blankToNull(i.subject),
+      received_at: blankToNull(i.received_at),
+      summary: blankToNull(i.summary),
+      why: blankToNull(i.why),
+      priority: i.priority,
+      category: i.category,
+      draft_body: blankToNull(i.draft_body),
+      draft_url: blankToNull(i.draft_url),
+      thread_url: blankToNull(i.thread_url),
+      needs_decision: i.needs_decision,
+      status: 'open',
+      updated_at: now,
+    }))
+    const saved = must(await supabase.from('inbox_items')
+      .upsert(rows, { onConflict: 'user_id,gmail_thread_id' })
+      .select('id, gmail_thread_id, subject, priority, status'))
+    return ok({ saved: saved?.length ?? 0, items: saved })
+  })
+
+  server.registerTool('resolve_inbox_items', {
+    description:
+      "Mark inbox items done (for example, Ivan replied or the thread no longer needs him). Only changes items that are still open.",
+    inputSchema: z.object({ gmail_thread_ids: z.array(z.string().min(1).max(200)).min(1).max(100) }),
+  }, async ({ gmail_thread_ids }) => {
+    const resolved = must(await supabase.from('inbox_items')
+      .update({ status: 'done', updated_at: new Date().toISOString() })
+      .in('gmail_thread_id', gmail_thread_ids).eq('status', 'open')
+      .select('gmail_thread_id'))
+    return ok({ resolved: resolved?.length ?? 0, gmail_thread_ids: (resolved ?? []).map((r) => r.gmail_thread_id) })
+  })
 }
