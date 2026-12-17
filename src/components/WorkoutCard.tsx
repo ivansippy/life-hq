@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './lib/supabase'
+import { supabase } from '../lib/supabase'
 
-type Workout = { name: string; description: string; load: number | null; seconds: number | null }
+type Workout = {
+  name: string
+  description: string
+  load: number | null
+  seconds: number | null
+}
 type Data = {
   workouts: Workout[]
   fitness: number | null
@@ -24,19 +29,29 @@ export default function WorkoutCard({ date }: { date: string }) {
   useEffect(() => {
     supabase.functions
       .invoke<Data>('todays-workout', { body: { date } })
-      .then(({ data, error }) => (error ? setError(error.message) : setData(data)))
+      .then(({ data, error }) =>
+        error ? setError(error.message) : setData(data),
+      )
   }, [date])
 
   if (error) return <p className="text-red-400 text-sm">Workout: {error}</p>
-  if (!data) return <div className="rounded-xl bg-zinc-900 p-4 text-zinc-500">Loading workout…</div>
+  if (!data)
+    return (
+      <div className="rounded-xl bg-zinc-900 p-4 text-zinc-500">
+        Loading workout…
+      </div>
+    )
 
   return (
     <section className="rounded-xl bg-zinc-900 p-4 space-y-3">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-sm uppercase tracking-wide text-zinc-500">Workout</h2>
+        <h2 className="text-sm uppercase tracking-wide text-zinc-500">
+          Workout
+        </h2>
         {data.form != null && (
           <span className="text-sm text-zinc-400">
-            Form {data.form > 0 ? '+' : ''}{data.form} · {formLabel(data.form)}
+            Form {data.form > 0 ? '+' : ''}
+            {data.form} · {formLabel(data.form)}
           </span>
         )}
       </div>
@@ -52,7 +67,9 @@ export default function WorkoutCard({ date }: { date: string }) {
               {w.load ? ` · load ${w.load}` : ''}
             </p>
             {w.description && (
-              <p className="text-sm text-zinc-400 whitespace-pre-line mt-1">{w.description}</p>
+              <p className="text-sm text-zinc-400 whitespace-pre-line mt-1">
+                {w.description}
+              </p>
             )}
           </div>
         ))
@@ -63,7 +80,9 @@ export default function WorkoutCard({ date }: { date: string }) {
           data.fitness != null && `Fitness ${data.fitness}`,
           data.fatigue != null && `Fatigue ${data.fatigue}`,
           data.eftp != null && `eFTP ${data.eftp} W`,
-        ].filter(Boolean).join(' · ')}
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </section>
   )

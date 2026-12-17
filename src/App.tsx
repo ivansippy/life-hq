@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import Login from './Login'
-import Today from './Today'
+import { BrowserRouter, Routes, Route } from 'react-router'
+import Layout from './components/Layout'
+import Today from './pages/Today'
+import Money from './pages/Money'
+import Sponsors from './pages/Sponsors'
+import Trips from './pages/Trips'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -13,11 +18,25 @@ export default function App() {
       setSession(data.session)
       setLoading(false)
     })
-    const { data: { subscription } } =
-      supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
     return () => subscription.unsubscribe()
   }, [])
 
   if (loading) return null
-  return session ? <Today /> : <Login />
+    if (!session) return <Login />
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Today />} />
+          <Route path="money" element={<Money />} />
+          <Route path="sponsors" element={<Sponsors />} />
+          <Route path="trips" element={<Trips />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
 }
