@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { money } from '../lib/format'
 import { shortDate, daysBetween } from '../lib/dates'
-import { useToday } from '../lib/UseToday'
+import { useToday } from '../lib/useToday'
 
 export type ProjectTask = {
   id: string

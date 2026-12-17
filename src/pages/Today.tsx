@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import WorkoutCard from '../components/WorkoutCard'
-import { useToday } from '../lib/UseToday'
+import { useToday } from '../lib/useToday'
 import MoneyCard from '../components/MoneyCard'
 import NextTripCard from '../components/NextTripCard'
 import DeliverablesCard from '../components/DeliverablesCard'
