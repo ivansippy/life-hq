@@ -14,8 +14,13 @@ const monthBounds = (ym: string) => {
 }
 
 export function registerTools(server: McpServer, supabase: SupabaseClient, authHeader: string) {
-  // Unwrap a Supabase result or throw, so Claude sees the real error message
-  const must = <T>(res: { data: T; error: { message: string } | null }): T => {
+  // Unwrap a Supabase result or throw, so Claude sees the real error message.
+  // data is only null on error, or from maybeSingle() with no row: wrap those in maybe().
+  const must = <T>(res: { data: T | null; error: { message: string } | null }): T => {
+    if (res.error) throw new Error(res.error.message)
+    return res.data as T
+  }
+  const maybe = <T>(res: { data: T | null; error: { message: string } | null }): T | null => {
     if (res.error) throw new Error(res.error.message)
     return res.data
   }
@@ -62,8 +67,8 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
         earned_this_month: must(income).reduce((sum: number, r: any) => sum + Number(r.amount), 0),
         monthly_target: Number(must(settings).monthly_target),
       },
-      next_trip: must(trip),
-      brief: must(brief)?.content ?? null,
+      next_trip: maybe(trip),
+      brief: maybe(brief)?.content ?? null,
     })
   })
 
@@ -188,8 +193,12 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     }),
   }, async (a) => {
     const existing = must(await supabase.from('clients').select('id, name').ilike('name', a.client_name).limit(1))
-    const clientId = existing[0]?.id
-      ?? must(await supabase.from('clients').insert({ name: a.client_name }).select('id').single()).id
+    let clientId: string | undefined = existing[0]?.id
+    if (!clientId) {
+      const { data, error } = await supabase.from('clients').insert({ name: a.client_name }).select('id').single()
+      if (error || !data) throw new Error(error?.message ?? 'Client was not created')
+      clientId = (data as { id: string }).id
+    }
     const project = must(await supabase.from('projects').insert({
       client_id: clientId, name: a.project_name,
       deadline: a.deadline ?? null, quoted_amount: a.quoted_amount ?? null,

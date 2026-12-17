@@ -70,7 +70,8 @@ src/
     ProjectCard, PlanWithClaude, SponsorCard, TripCard, LeadCard
 supabase/
   config.jsonc             Supabase CLI config (see warning below)
-  migrations/              schema changes as SQL files (from 2026-12-17 on; no baseline of older tables yet)
+  migrations/              schema changes as SQL files (from 2026-12-17 on; no baseline of older tables yet).
+                           Applied by hand (SQL Editor or `db query --remote -f`), not `db push`, until a baseline exists.
   functions/
     _shared/http.ts        cors headers, json() helper
     _shared/auth.ts        getCaller(): cron (x-cron-secret → service role) or app (user JWT)
@@ -106,10 +107,10 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `trips` | `name`, `destination`, `start_date`, `end_date`, `budget`, `notes` |
 | `briefs` | `brief_date`, `content` jsonb; unique (user_id, brief_date) |
 | `inbox_items` | important emails posted by the "Life HQ inbox sweep" scheduled Claude task (5:47am, 12:47pm Denver): `gmail_thread_id` (unique per user), sender, `subject`, `received_at`, `summary`, `why`, `priority` (high/normal), `category`, `draft_body`, `draft_url`, `thread_url`, `needs_decision`, `status` (open/done/dismissed). Shown by InboxCard on Today. |
+| `learnings` | shared memory (live since 2026-12-17, no seed rows yet): `scope` (general/planning/brief/training/money/outreach_client/outreach_job/outreach_sponsor), `insight`, `evidence`, `source` (manual/claude_app/weekly_review), `status` (proposed/active/archived), `updated_at` |
 | `leads` | `track` (client/job/sponsor), `name`, contact fields, `url`, `why`, `source_urls` text[], `draft_subject/body`, `status` (new/drafted/sent/replied/won/passed), `follow_up_on`; unique index (user_id, track, lower(name)) |
 
 **Planned, not yet in the live DB (as of 2026-12-17):**
-- `learnings` table: `scope`, `insight`, `evidence`, `source` (manual/claude_app/weekly_review), `status` (proposed/active/archived), `updated_at`. Code already reads it (`_shared/learnings.ts`, MCP tools); until it exists, prompts run without learnings and the MCP learnings tools error.
 - `tasks.actual_minutes`, `tasks.completed_at` + `task_completion` trigger.
 - `leads.ai_subject`, `leads.ai_body` (original AI draft).
 - `briefs.rating` (-1/1), `briefs.feedback`.
@@ -166,7 +167,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 - **`supabase/config.jsonc` is the real Supabase config, but do NOT run `supabase config push`.** It would overwrite live Auth settings from local defaults (e.g. re-enable public signups, which are deliberately OFF). Change Auth/OAuth settings in the dashboard.
 - Public signups are disabled; one user only. `shouldCreateUser: false` on OTP login too.
 - Prompts are specs: every AI feature has a system prompt with explicit rules. Keep "never invent tasks/contacts/facts" rules intact.
-- No Deno installed, but `npx -y deno@2 check index.ts` (run inside a function folder) type-checks Edge Function code. Do it before deploying. tools.ts has older strict-null errors (lines 62 to 254) that predate the inbox tools.
+- No Deno installed, but `npx -y deno@2 check index.ts` (run inside a function folder) type-checks Edge Function code. Do it before deploying; all functions pass as of 2026-12-17.
 
 ---
 
@@ -177,7 +178,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 **Vercel failures on Dec 17 morning** were filename case mismatches (`useToday`, `BreifCard`), fixed in `f1a3c7f` and `1f65113`.
 
 **Not built yet:**
-1. `learnings` table + seed rows in the live DB.
+1. Seed rows for `learnings` (table is live and empty).
 2. Learning loop signals: `tasks.actual_minutes` / `completed_at` + `task_completion` trigger; time chips on Today; `leads.ai_subject/ai_body` saved by outreach-research; brief rating/feedback UI and `briefs.rating/feedback` columns; daily-brief upsert resets rating.
 3. `weekly-review` function + cron job; daily-brief reads `learned_this_week`.
 

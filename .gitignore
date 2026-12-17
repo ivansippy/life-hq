@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# created by local `deno check`; not used for deploys
+supabase/functions/**/deno.lock
