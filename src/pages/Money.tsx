@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useToday } from '../lib/useToday'
 import { supabase } from '../lib/supabase'
 import { money, localDate } from '../lib/format'
-
-const MONTHLY_TARGET = 4000
+import { monthRange } from '../lib/dates'
+import { MONTHLY_TARGET } from '../lib/config'
 
 const INCOME_SOURCES = ['job', 'client', 'sponsor', 'other']
 const EXPENSE_CATEGORIES = ['travel', 'lodging', 'food', 'entry_fees', 'equipment', 'other']
@@ -18,14 +18,6 @@ type Entry = {
   date: string
 }
 
-function monthRange(today: string) {
-  const d = new Date(today + 'T00:00')
-  return {
-    start: localDate(new Date(d.getFullYear(), d.getMonth(), 1)),
-    end: localDate(new Date(d.getFullYear(), d.getMonth() + 1, 1)),
-    name: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-  }
-}
 
 export default function Money() {
   const [entries, setEntries] = useState<Entry[]>([])

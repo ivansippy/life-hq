@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import WorkoutCard from '../components/WorkoutCard'
 import { useToday } from '../lib/useToday'
+import MoneyCard from '../components/MoneyCard'
+import NextTripCard from '../components/NextTripCard'
+import DeliverablesCard from '../components/DeliverablesCard'
 
 type Task = {
   id: string
@@ -48,6 +51,11 @@ export default function Today() {
       <h1 className="text-2xl font-semibold">Today</h1>
 
       <WorkoutCard date={today} />
+<div className="grid gap-3 sm:grid-cols-2">
+  <MoneyCard today={today} />
+  <NextTripCard today={today} />
+</div>
+<DeliverablesCard today={today} />
 
       <form onSubmit={add} className="flex gap-2">
         <input
