@@ -507,6 +507,12 @@
       "verify_jwt": false,
       "import_map": "./functions/plan-project/deno.json",
       "entrypoint": "./functions/plan-project/index.ts"
+    },
+    "plan-schedule": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/plan-schedule/deno.json",
+      "entrypoint": "./functions/plan-schedule/index.ts"
     }
   }
 }
