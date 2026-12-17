@@ -99,7 +99,17 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
           Complete
         </button>
       </div>
-
+            {planning ? (
+  <PlanWithClaude
+    project={project}
+    onDone={() => { setPlanning(false); onChange() }}
+    onCancel={() => setPlanning(false)}
+  />
+) : (
+  <button onClick={() => setPlanning(true)} className="text-sm text-emerald-400">
+    Plan with Claude
+  </button>
+)}
       <ul className="space-y-1">
         {project.tasks.map((t) => (
           <li key={t.id} className="flex items-center gap-2 text-sm">
@@ -116,17 +126,6 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
           </li>
         ))}
         {project.tasks.length === 0 && <p className="text-sm text-zinc-500">Break this project into tasks.</p>}
-        {planning ? (
-  <PlanWithClaude
-    project={project}
-    onDone={() => { setPlanning(false); onChange() }}
-    onCancel={() => setPlanning(false)}
-  />
-) : (
-  <button onClick={() => setPlanning(true)} className="text-sm text-emerald-400">
-    Plan with Claude
-  </button>
-)}
       </ul>
 
       <form onSubmit={addTask} className="flex flex-wrap gap-2">
