@@ -62,6 +62,7 @@ src/
     Money.tsx              month income/expenses vs target
     Sponsors.tsx           sponsors + deliverables
     Trips.tsx              trips + linked expenses + budget
+    Calendar.tsx           week view: tasks, lead outreach, per-day hours, add/edit, live refresh
     Settings.tsx           About Me, work hours, password
     OAuthConsent.tsx       OAuth consent screen for the Claude connector (route outside Layout)
   components/
@@ -109,6 +110,7 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `income` | `source_type` (sponsor/client/job/other), `sponsor_id`, `client_id`, `amount`, `received_on`; check keeps FKs consistent with type |
 | `expenses` | `trip_id` (set null), `memo` (not null), `category`, `amount`, `spent_on` |
 | `trips` | `name`, `destination`, `start_date`, `end_date`, `budget`, `notes` |
+| `day_hours` | per-day work hours that override the settings defaults: `date` (unique per user), `minutes`, `note`. Set on the Calendar, read by plan-schedule (training cuts still apply). In the `supabase_realtime` publication with `tasks` and `leads`. |
 | `briefs` | `brief_date`, `content` jsonb; unique (user_id, brief_date) |
 | `inbox_items` | important emails posted by the "Life HQ inbox sweep" scheduled Claude task (5:47am, 12:47pm Denver): `gmail_thread_id` (unique per user), sender, `subject`, `received_at`, `summary`, `why`, `priority` (high/normal), `category`, `draft_body`, `draft_url`, `thread_url`, `needs_decision`, `status` (open/done/dismissed). Shown by InboxCard on Today. |
 | `learnings` | shared memory (live since 2026-12-17, no seed rows yet): `scope` (general/planning/brief/training/money/outreach_client/outreach_job/outreach_sponsor), `insight`, `evidence`, `source` (manual/claude_app/weekly_review), `status` (proposed/active/archived), `updated_at` |
