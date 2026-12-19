@@ -1,11 +1,12 @@
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from 'react-error-boundary'
-import { Briefcase, Handshake, Plane, Send, Settings, Sun, Wallet } from 'lucide-react'
+import { Briefcase, CalendarDays, Handshake, Plane, Send, Settings, Sun, Wallet } from 'lucide-react'
 import { cx } from '../lib/styles'
 import Crash from './Crash'
 
 const links = [
   { to: '/', label: 'Today', icon: Sun },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/work', label: 'Work', icon: Briefcase },
   { to: '/money', label: 'Money', icon: Wallet },
   { to: '/sponsors', label: 'Sponsors', icon: Handshake },
@@ -63,7 +64,7 @@ export default function Layout() {
       </main>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-white/[0.06] bg-zinc-950/90 backdrop-blur sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-7 border-t border-white/[0.06] bg-zinc-950/90 backdrop-blur sm:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         {links.map((l) => (

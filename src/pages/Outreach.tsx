@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
+import { useSearchParams } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { useToday } from '../lib/useToday'
 import LeadCard, { type Lead } from '../components/LeadCard'
@@ -26,7 +27,12 @@ function Group({ title, leads, onChange, hint }: { title: string; leads: Lead[];
 
 export default function Outreach() {
   const today = useToday()
-  const [track, setTrack] = useState<Lead['track']>('client')
+  // ?track=sponsor (from a Calendar link) opens that tab
+  const [params] = useSearchParams()
+  const initial = params.get('track')
+  const [track, setTrack] = useState<Lead['track']>(
+    initial === 'job' || initial === 'sponsor' ? initial : 'client',
+  )
   const [leads, setLeads] = useState<Lead[]>([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')

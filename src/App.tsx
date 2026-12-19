@@ -12,6 +12,7 @@ import Settings from './pages/Settings'
 import Work from './pages/Work'
 import OAuthConsent from './pages/OAuthConsent'
 import Outreach from './pages/Outreach'
+import Calendar from './pages/Calendar'
 
 
 
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="oauth/consent" element={<OAuthConsent />} />
         <Route element={<Layout />}>
           <Route index element={<Today />} />
+          <Route path="calendar" element={<Calendar />} />
           <Route path="money" element={<Money />} />
           <Route path="sponsors" element={<Sponsors />} />
           <Route path="trips" element={<Trips />} />

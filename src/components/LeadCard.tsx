@@ -23,7 +23,7 @@ export type Lead = {
   notes: string | null
 }
 
-const FOLLOW_UP_DAYS = 5
+export const FOLLOW_UP_DAYS = 5
 
 const STATUS_TONE: Record<Lead['status'], Tone> = {
   new: 'neutral',
