@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useToday } from '../lib/useToday'
 import { addDays, dayMonth, shortDate } from '../lib/dates'
 import { cx, label, surface } from '../lib/styles'
 import { planOutreach } from '../lib/outreachPlan'
 import { FOLLOW_UP_DAYS, type Lead } from '../components/LeadCard'
+import PlanButton from '../components/PlanButton'
+import { AddTaskForm, DayHoursForm, TaskEditForm } from '../components/CalendarForms'
 import { Badge, Button, Checkbox, ErrorText, IconButton, Muted, PageHeader, Segmented } from '../components/ui'
 
 type Area = 'racing' | 'work'
@@ -18,12 +20,17 @@ type Task = {
   done: boolean
   est_minutes: number | null
   at_risk: boolean
+  pinned: boolean
   scheduled_for: string | null
   projects: { name: string; clients: { name: string } | null } | null
   deliverables: { type: string; sponsors: { name: string } | null } | null
 }
 
 type CalLead = Lead & { created_at: string }
+type DayHours = { date: string; minutes: number; note: string | null }
+type Defaults = { weekday_minutes: number; weekend_minutes: number }
+/** Which inline form is open, if any */
+type OpenForm = { kind: 'hours' | 'add'; date: string } | null
 
 /** One row on the calendar: a task, a first message to send, or a follow up */
 type Item =
@@ -47,6 +54,11 @@ function omit<V>(o: Record<string, V>, key: string) {
 
 const hours = (min: number) => `${+(min / 60).toFixed(2)}h`
 
+const isWeekend = (date: string) => {
+  const d = new Date(date + 'T00:00').getDay()
+  return d === 0 || d === 6
+}
+
 // Sponsor outreach belongs to racing, client and job outreach to work
 const leadArea = (l: Lead): Area => (l.track === 'sponsor' ? 'racing' : 'work')
 
@@ -57,7 +69,7 @@ function mondayOf(date: string) {
 }
 
 const TASK_FIELDS =
-  'id, title, area, done, est_minutes, at_risk, scheduled_for, projects ( name, clients ( name ) ), deliverables ( type, sponsors ( name ) )'
+  'id, title, area, done, est_minutes, at_risk, pinned, scheduled_for, projects ( name, clients ( name ) ), deliverables ( type, sponsors ( name ) )'
 
 export default function Calendar() {
   const today = useToday()
@@ -65,7 +77,12 @@ export default function Calendar() {
   const [filter, setFilter] = useState<'all' | Area>('all')
   const [tasks, setTasks] = useState<Task[]>([])
   const [leads, setLeads] = useState<CalLead[]>([])
+  const [dayHours, setDayHours] = useState<Map<string, DayHours>>(new Map())
+  const [defaults, setDefaults] = useState<Defaults>({ weekday_minutes: 240, weekend_minutes: 120 })
+  const [openForm, setOpenForm] = useState<OpenForm>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [msg, setMsg] = useState('')
 
   // Leads checked off in this visit, kept so they stay visible (and can be unchecked) after saving.
   // The value is the lead as it was before, so undo can put it back exactly.
@@ -77,16 +94,20 @@ export default function Calendar() {
 
   // Fetching and saving into state are split so the effect only sets state in a callback
   const fetchData = useCallback(async () => {
-    const [scheduled, unscheduled, leadRes] = await Promise.all([
+    const [scheduled, unscheduled, leadRes, hoursRes, settingsRes] = await Promise.all([
       supabase.from('tasks').select(TASK_FIELDS).gte('scheduled_for', weekStart).lte('scheduled_for', weekEnd).order('created_at'),
       supabase.from('tasks').select(TASK_FIELDS).is('scheduled_for', null).eq('done', false).order('created_at'),
       supabase.from('leads').select('*').in('status', ['new', 'drafted', 'sent']),
+      supabase.from('day_hours').select('date, minutes, note').gte('date', weekStart).lte('date', weekEnd),
+      supabase.from('settings').select('weekday_minutes, weekend_minutes').single(),
     ])
-    const err = scheduled.error ?? unscheduled.error ?? leadRes.error
+    const err = scheduled.error ?? unscheduled.error ?? leadRes.error ?? hoursRes.error ?? settingsRes.error
     if (err) return { error: err.message }
     return {
       tasks: [...(scheduled.data as unknown as Task[]), ...(unscheduled.data as unknown as Task[])],
       leads: leadRes.data as CalLead[],
+      dayHours: new Map((hoursRes.data as DayHours[]).map((d) => [d.date, d])),
+      defaults: settingsRes.data as Defaults,
     }
   }, [weekStart, weekEnd])
 
@@ -95,12 +116,58 @@ export default function Calendar() {
     setError('')
     setTasks(r.tasks)
     setLeads(r.leads)
+    setDayHours(r.dayHours)
+    setDefaults(r.defaults)
   }, [])
   const load = () => fetchData().then(apply)
 
   useEffect(() => {
     fetchData().then(apply)
   }, [fetchData, apply])
+
+  // Live refresh: Supabase Realtime tells us when tasks, leads or day hours change anywhere
+  // (Today page, the morning planner, Claude via the connector). One replan can touch many
+  // rows at once, so wait a moment and reload once instead of once per row.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => {
+    const refresh = () => {
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => fetchData().then(apply), 400)
+    }
+    const channel = supabase
+      .channel('calendar')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'day_hours' }, refresh)
+      .subscribe()
+    // Also reload when the app comes back to the front (phones pause connections in the background)
+    const onVisible = () => document.visibilityState === 'visible' && refresh()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer.current)
+      supabase.removeChannel(channel)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [fetchData, apply])
+
+  const available = (date: string) =>
+    dayHours.get(date)?.minutes ?? (isWeekend(date) ? defaults.weekend_minutes : defaults.weekday_minutes)
+
+  async function replan() {
+    setMsg('Replanning…')
+    const { data, error } = await supabase.functions.invoke<{ placed: number; atRisk: number; unscheduled: number }>(
+      'plan-schedule',
+      { body: { today } },
+    )
+    if (error || !data) return setMsg(error?.message ?? 'Replanning failed')
+    setMsg(`Replanned: ${data.placed} tasks placed` + (data.atRisk ? `, ${data.atRisk} at risk` : ''))
+    load()
+  }
+
+  const closeForms = () => {
+    setOpenForm(null)
+    setEditing(null)
+  }
 
   const items = useMemo(() => {
     const list: Item[] = tasks.map((t) => ({
@@ -191,28 +258,83 @@ export default function Calendar() {
           <IconButton label="Next week" onClick={() => setWeekStart(addDays(weekStart, 7))}>
             <ChevronRight className="size-4" />
           </IconButton>
+          <IconButton label="Refresh" onClick={load}>
+            <RefreshCw className="size-4" />
+          </IconButton>
         </div>
       </PageHeader>
 
-      <Segmented options={FILTERS} value={filter} onChange={setFilter} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented options={FILTERS} value={filter} onChange={setFilter} />
+        <PlanButton today={today} onPlanned={load} />
+      </div>
       {error && <ErrorText>{error}</ErrorText>}
+      {msg && <p className="text-sm text-zinc-400">{msg}</p>}
 
       <div className="space-y-4">
         {days.map((date) => {
           const list = items.filter((i) => i.date === date)
           const openMin = list.reduce((sum, i) => sum + (i.kind === 'task' && !i.done ? i.task.est_minutes ?? 0 : 0), 0)
           const isToday = date === today
+          const past = date < today
+          const own = dayHours.get(date)
+          const cap = available(date)
+          const form = openForm?.date === date ? openForm.kind : null
           return (
-            <section key={date} className={cx('space-y-1.5', date < today && 'opacity-60')}>
-              <div className="flex items-baseline gap-2 px-1">
+            <section key={date} className={cx('space-y-1.5', past && 'opacity-60')}>
+              <div className="flex items-center gap-2 px-1">
                 <h2 className={cx('text-sm font-medium', isToday ? 'text-zinc-50' : 'text-zinc-400')}>{shortDate(date)}</h2>
                 {isToday && <Badge>Today</Badge>}
-                {openMin > 0 && <span className="ml-auto text-xs text-zinc-500 tabular-nums">{hours(openMin)} left</span>}
+                {own?.note && <span className="truncate text-xs text-zinc-500">{own.note}</span>}
+                <span className="ml-auto flex items-center gap-1">
+                  {past ? (
+                    openMin > 0 && <span className="text-xs text-zinc-500 tabular-nums">{hours(openMin)} left</span>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => setOpenForm(form === 'hours' ? null : { kind: 'hours', date })}
+                        title="Change work hours for this day"
+                        className={cx(
+                          'rounded-md px-1.5 py-1 text-xs tabular-nums transition-colors hover:bg-white/5',
+                          // Red when booked past the day's hours, amber when the day has its own hours
+                          openMin > cap ? 'text-red-400' : own ? 'text-amber-300' : 'text-zinc-500 hover:text-zinc-200',
+                        )}
+                      >
+                        {hours(openMin)} of {hours(cap)}
+                      </button>
+                      <IconButton label="Add a task on this day" onClick={() => setOpenForm(form === 'add' ? null : { kind: 'add', date })}>
+                        <Plus className="size-4" />
+                      </IconButton>
+                    </>
+                  )}
+                </span>
               </div>
+              {form === 'hours' && (
+                <DayHoursForm
+                  date={date}
+                  current={own ?? null}
+                  defaultMinutes={isWeekend(date) ? defaults.weekend_minutes : defaults.weekday_minutes}
+                  onCancel={closeForms}
+                  onSaved={() => {
+                    closeForms()
+                    replan()
+                  }}
+                />
+              )}
+              {form === 'add' && (
+                <AddTaskForm
+                  date={date}
+                  onCancel={closeForms}
+                  onSaved={() => {
+                    closeForms()
+                    load()
+                  }}
+                />
+              )}
               {list.length === 0 ? (
-                <p className="px-1 text-sm text-zinc-600">Nothing planned.</p>
+                form !== 'add' && <p className="px-1 text-sm text-zinc-600">Nothing planned.</p>
               ) : (
-                <ItemList items={list} onToggle={toggle} />
+                <ItemList items={list} onToggle={toggle} editing={editing} onEdit={setEditing} onSaved={() => { closeForms(); load() }} />
               )}
             </section>
           )
@@ -225,41 +347,63 @@ export default function Calendar() {
             <h2 className="text-sm font-medium text-zinc-400">Not scheduled yet</h2>
             <Muted>Didn't fit in the next two weeks, or has no estimate. Plan my week on Today places what fits.</Muted>
           </div>
-          <ItemList items={unscheduled} onToggle={toggle} />
+          <ItemList items={unscheduled} onToggle={toggle} editing={editing} onEdit={setEditing} onSaved={() => { closeForms(); load() }} />
         </section>
       )}
     </div>
   )
 }
 
-function ItemList({ items, onToggle }: { items: Item[]; onToggle: (i: Item) => void }) {
+function ItemList({
+  items,
+  onToggle,
+  editing,
+  onEdit,
+  onSaved,
+}: {
+  items: Item[]
+  onToggle: (i: Item) => void
+  editing: string | null
+  onEdit: (id: string | null) => void
+  onSaved: () => void
+}) {
   return (
     <ul className={cx(surface, 'divide-y divide-white/[0.04]')}>
-      {items.map((i) => (
-        <li key={i.key}>
-          <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
-            <Checkbox checked={i.done} onChange={() => onToggle(i)} />
-            <span className="min-w-0 flex-1">
-              <span className={cx('block truncate', i.done && 'text-zinc-500 line-through')}>{title(i)}</span>
-              <span className="block truncate text-xs text-zinc-500">{meta(i)}</span>
-            </span>
-            {i.kind !== 'task' && (
-              <Link
-                to={`/outreach?track=${i.lead.track}`}
-                onClick={(e) => e.stopPropagation()}
-                className="text-xs text-zinc-500 hover:text-zinc-200"
-              >
-                Open
-              </Link>
-            )}
-            {i.kind === 'task' && i.task.at_risk && !i.done && <Badge tone="amber">At risk</Badge>}
-            {i.kind === 'task' && i.task.est_minutes != null && (
-              <span className="text-xs text-zinc-500 tabular-nums">{hours(i.task.est_minutes)}</span>
-            )}
-          </label>
-        </li>
-      ))}
+      {items.map((i) => {
+        const isEditing = i.kind === 'task' && editing === i.task.id
+        return (
+          <li key={i.key}>
+            <div className="flex items-center gap-3 px-4 py-3">
+              <Checkbox checked={i.done} onChange={() => onToggle(i)} label={title(i)} />
+              {i.kind === 'task' ? (
+                // Tap a task to edit it
+                <button onClick={() => onEdit(isEditing ? null : i.task.id)} className="min-w-0 flex-1 text-left">
+                  <Text item={i} />
+                </button>
+              ) : (
+                <Link to={`/outreach?track=${i.lead.track}`} className="min-w-0 flex-1">
+                  <Text item={i} />
+                </Link>
+              )}
+              {i.kind === 'task' && i.task.at_risk && !i.done && <Badge tone="amber">At risk</Badge>}
+              {i.kind === 'task' && i.task.est_minutes != null && (
+                <span className="text-xs text-zinc-500 tabular-nums">{hours(i.task.est_minutes)}</span>
+              )}
+            </div>
+            {isEditing && <TaskEditForm task={i.task} onCancel={() => onEdit(null)} onSaved={onSaved} />}
+          </li>
+        )
+      })}
     </ul>
+  )
+}
+
+function Text({ item }: { item: Item }) {
+  return (
+    <>
+      <span className={cx('block truncate', item.done && 'text-zinc-500 line-through')}>{title(item)}</span>
+      <span className="block truncate text-xs text-zinc-500">{meta(item)}</span>
+    </>
   )
 }
 

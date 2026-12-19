@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return json({ error: 'Bad date' }, 400)
   const lastDay = addDays(today, HORIZON_DAYS - 1)
 
-  const [settingsRes, tasksRes, training] = await Promise.all([
+  const [settingsRes, tasksRes, training, overridesRes] = await Promise.all([
     supabase.from('settings').select('weekday_minutes, weekend_minutes').eq('user_id', userId).single(),
     supabase
       .from('tasks')
@@ -46,17 +46,22 @@ Deno.serve(async (req) => {
       .eq('done', false)
       .not('est_minutes', 'is', null),
     trainingByDay(today, lastDay),
+    // Days where Ivan set his own hours (travel, a free Sunday...)
+    supabase.from('day_hours').select('date, minutes').eq('user_id', userId).gte('date', today).lte('date', lastDay),
   ])
+  if (overridesRes.error) return json({ error: overridesRes.error.message }, 500)
   if (settingsRes.error) return json({ error: settingsRes.error.message }, 500)
   if (tasksRes.error) return json({ error: tasksRes.error.message }, 500)
 
   const s = settingsRes.data
   const tasks = tasksRes.data
+  const overrides = new Map(overridesRes.data.map((o) => [o.date, o.minutes]))
 
   const days: Day[] = []
   for (let i = 0; i < HORIZON_DAYS; i++) {
     const date = addDays(today, i)
-    let cap = isWeekend(date) ? s.weekend_minutes : s.weekday_minutes
+    // A day's own hours replace the default; training adjustments below still apply
+    let cap = overrides.get(date) ?? (isWeekend(date) ? s.weekend_minutes : s.weekday_minutes)
     const t = training.get(date)
     if (t?.race) cap = 0
     else if (t && t.load >= 150) cap *= 0.5
