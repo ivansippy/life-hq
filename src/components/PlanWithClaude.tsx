@@ -29,7 +29,11 @@ export default function PlanWithClaude({
       body: { projectName: project.name, deadline: project.deadline, description, today },
     })
     setLoading(false)
-    if (error || !data) return setError(error?.message ?? 'No plan returned')
+    if (error || !data) {
+      // A function error hides its message in the response body; read it so we show the real reason
+      const body = await error?.context?.json?.().catch(() => null)
+      return setError(body?.error ?? error?.message ?? 'No plan returned')
+    }
     setPlan(data)
     setTasks(data.tasks)
   }

@@ -2,6 +2,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { cors, json } from '../_shared/http.ts'
 import { learningsFor } from '../_shared/learnings.ts'
+import { claudeJSON } from '../_shared/claude.ts'
 
 const PLAN_SCHEMA = {
   type: 'object',
@@ -86,27 +87,11 @@ ${description}
 Recently completed tasks (for calibrating estimates):
 ${history || '(none yet)'}`
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': Deno.env.get('ANTHROPIC_API_KEY')!,
-      'anthropic-version': '2026-10-21',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-5-5',
-      max_tokens: 4000,
-      system,
-      messages: [{ role: 'user', content: userMsg }],
-      output_config: { format: { type: 'json_schema', schema: PLAN_SCHEMA } },
-    }),
-  })
-
-  if (!res.ok) return json({ error: `Claude API ${res.status}: ${await res.text()}` }, 502)
-
-  const message = await res.json()
-  const text = message.content.find((b: any) => b.type === 'text')?.text
-  if (!text) return json({ error: 'Empty response from Claude' }, 502)
-
-  return json(JSON.parse(text))
+  // Any failure comes back as JSON with CORS headers, so the app shows the real error
+  try {
+    const plan = await claudeJSON({ system, user: userMsg, schema: PLAN_SCHEMA })
+    return json(plan)
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 502)
+  }
 })

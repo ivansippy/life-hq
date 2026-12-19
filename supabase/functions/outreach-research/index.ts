@@ -89,7 +89,7 @@ async function research(system: string, prompt: string) {
       },
       body: JSON.stringify({
         model: 'claude-sonnet-5-5',
-        max_tokens: 6000,
+        max_tokens: 16000,
         system,
         messages,
         tools: [{
@@ -186,7 +186,6 @@ General rules:
       system: draftSystem,
       user: `Research notes:\n\n${notes}`,
       schema: LEADS_SCHEMA,
-      maxTokens: 6000,
     })
 
     // Dedupe again in code; the unique index is the final backstop
