@@ -307,6 +307,64 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     if (!res.ok) throw new Error(body.error ?? `plan-schedule returned ${res.status}`)
     return ok(body)
   })
+
+  // ───────── Day hours ─────────
+
+  const isWeekend = (date: string) => [0, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay())
+
+  server.registerTool('get_day_hours', {
+    description:
+      "Work hours available on each day (default: the next 14 days). Shows the weekday/weekend default and any hours Ivan set for a specific day, e.g. travel. The scheduler still cuts these on hard training days and races.",
+    inputSchema: z.object({ from: DateStr.optional(), to: DateStr.optional() }),
+    annotations: READ,
+  }, async ({ from, to }) => {
+    const start = from ?? denverToday()
+    const end = to ?? addDays(start, 13)
+    const [settings, rows] = await Promise.all([
+      supabase.from('settings').select('weekday_minutes, weekend_minutes').single(),
+      supabase.from('day_hours').select('date, minutes, note').gte('date', start).lte('date', end),
+    ])
+    const s = must(settings)
+    const own = new Map(must(rows).map((r: { date: string; minutes: number; note: string | null }) => [r.date, r]))
+    const days = []
+    for (let d = start; d <= end; d = addDays(d, 1)) {
+      const def = isWeekend(d) ? s.weekend_minutes : s.weekday_minutes
+      const o = own.get(d)
+      days.push({ date: d, minutes: o?.minutes ?? def, default_minutes: def, custom: !!o && (o.minutes !== def || !!o.note), note: o?.note ?? null })
+    }
+    return ok(days)
+  })
+
+  server.registerTool('set_day_hours', {
+    description:
+      "Set how many minutes of work fit on specific days, e.g. 30 on a travel Monday or 300 on a free Sunday, with a short note. use_default=true puts days back to the weekday/weekend default. Never lower hours to make room for training: the scheduler already protects training. Call replan_schedule afterwards so tasks move.",
+    inputSchema: z.object({
+      days: z.array(z.object({
+        date: DateStr,
+        minutes: z.number().int().min(0).max(1440).optional(),
+        use_default: z.boolean().optional(),
+        note: z.string().max(120).optional(),
+      })).min(1).max(31),
+    }),
+  }, async ({ days }) => {
+    type Defaults = { weekday_minutes: number; weekend_minutes: number }
+    const s = must<Defaults>(await supabase.from('settings').select('weekday_minutes, weekend_minutes').single())
+    const rows = days.map((d) => {
+      if (!d.use_default && d.minutes === undefined) throw new Error(`${d.date}: give minutes or use_default`)
+      // Going back to the default overwrites the row with the default hours instead of deleting it
+      const minutes = d.use_default ? (isWeekend(d.date) ? s.weekend_minutes : s.weekday_minutes) : d.minutes!
+      return {
+        date: d.date,
+        minutes,
+        note: d.use_default ? null : d.note?.trim() || null,
+        updated_at: new Date().toISOString(),
+      }
+    })
+    return ok(must(await supabase.from('day_hours')
+      .upsert(rows, { onConflict: 'user_id,date' })
+      .select('date, minutes, note')))
+  })
+
     server.registerTool('list_leads', {
     description:
       'Outreach pipeline leads (client prospects, job leads, sponsor prospects) with research notes and drafted messages. Default: drafted leads plus follow-ups due.',

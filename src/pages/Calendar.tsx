@@ -277,7 +277,10 @@ export default function Calendar() {
           const openMin = list.reduce((sum, i) => sum + (i.kind === 'task' && !i.done ? i.task.est_minutes ?? 0 : 0), 0)
           const isToday = date === today
           const past = date < today
-          const own = dayHours.get(date)
+          const def = isWeekend(date) ? defaults.weekend_minutes : defaults.weekday_minutes
+          const row = dayHours.get(date)
+          // A saved day that matches the default with no note counts as a normal day
+          const own = row && (row.minutes !== def || row.note) ? row : undefined
           const cap = available(date)
           const form = openForm?.date === date ? openForm.kind : null
           return (
@@ -313,7 +316,7 @@ export default function Calendar() {
                 <DayHoursForm
                   date={date}
                   current={own ?? null}
-                  defaultMinutes={isWeekend(date) ? defaults.weekend_minutes : defaults.weekday_minutes}
+                  defaultMinutes={def}
                   onCancel={closeForms}
                   onSaved={() => {
                     closeForms()
