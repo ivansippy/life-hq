@@ -8,6 +8,12 @@ const denverToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Am
 const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] })
 const READ = { readOnlyHint: true }
 
+const Account = z.enum(['racing', 'personal'])
+// Same defaults as the app: sponsor money and race costs are racing, the rest personal
+const incomeAccount = (source: string) => (source === 'sponsor' ? 'racing' : 'personal')
+const expenseAccount = (category: string, onTrip: boolean) =>
+  onTrip || ['entry_fees', 'equipment', 'travel', 'lodging'].includes(category) ? 'racing' : 'personal'
+
 const monthBounds = (ym: string) => {
   const [y, m] = ym.split('-').map(Number)
   return { start: `${ym}-01`, end: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) }
@@ -127,21 +133,36 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
   })
 
   server.registerTool('get_money', {
-    description: 'Income and expense entries for a month (YYYY-MM, default this month) with totals and the monthly target.',
+    description: 'Income and expense entries for a month (YYYY-MM, default this month) with totals, the monthly target, and current racing and personal bank balances.',
     inputSchema: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }),
     annotations: READ,
   }, async ({ month }) => {
     const ym = month ?? denverToday().slice(0, 7)
     const { start, end } = monthBounds(ym)
     const [inc, exp, s] = await Promise.all([
-      supabase.from('income').select('id, source_type, memo, amount, received_on').gte('received_on', start).lt('received_on', end).order('received_on'),
-      supabase.from('expenses').select('id, category, memo, amount, spent_on, trip_id').gte('spent_on', start).lt('spent_on', end).order('spent_on'),
+      supabase.from('income').select('id, source_type, memo, amount, received_on, account').gte('received_on', start).lt('received_on', end).order('received_on'),
+      supabase.from('expenses').select('id, category, memo, amount, spent_on, trip_id, account').gte('spent_on', start).lt('spent_on', end).order('spent_on'),
       supabase.from('settings').select('monthly_target').single(),
     ])
     const income = must(inc), expenses = must(exp)
     const sum = (rows: any[]) => rows.reduce((t, r) => t + Number(r.amount), 0)
+
+    // Each account: latest checkpoint plus income minus expenses logged after it
+    const cps = must(await supabase.from('account_balances').select('account, balance, created_at')
+      .order('created_at', { ascending: false }).limit(50)) as { account: string; balance: number; created_at: string }[]
+    const balances = await Promise.all((['racing', 'personal'] as const).map(async (account) => {
+      const cp = cps.find((c) => c.account === account)
+      if (!cp) return { account, balance: null, note: 'not set yet' }
+      const [i, e] = await Promise.all([
+        supabase.from('income').select('amount').eq('account', account).gt('created_at', cp.created_at),
+        supabase.from('expenses').select('amount').eq('account', account).gt('created_at', cp.created_at),
+      ])
+      return { account, balance: Number(cp.balance) + sum(must(i)) - sum(must(e)), set_at: cp.created_at }
+    }))
+
     return ok({
       month: ym,
+      balances,
       earned: sum(income), spent: sum(expenses), net: sum(income) - sum(expenses),
       monthly_target: Number(must(s).monthly_target),
       income, expenses,
@@ -264,33 +285,52 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
   })
 
   server.registerTool('log_income', {
-    description: 'Log money received.',
+    description:
+      'Log money received. account is which bank account it went into; leave it out to default (sponsor money to racing, everything else to personal). It raises that account balance.',
     inputSchema: z.object({
       amount: z.number().positive(),
       source_type: z.enum(['job', 'client', 'sponsor', 'other']),
       memo: z.string().max(200).optional(),
       received_on: DateStr.optional(),
+      account: Account.optional(),
     }),
   }, async (a) =>
     ok(must(await supabase.from('income').insert({
       amount: a.amount, source_type: a.source_type, memo: a.memo ?? null,
       received_on: a.received_on ?? denverToday(),
-    }).select('id, amount, source_type, received_on').single())))
+      account: a.account ?? incomeAccount(a.source_type),
+    }).select('id, amount, source_type, received_on, account').single())))
 
   server.registerTool('log_expense', {
-    description: 'Log an expense, optionally attached to a trip (use list_trips for the id).',
+    description:
+      'Log an expense, optionally attached to a trip (use list_trips for the id). account is which bank account paid; leave it out to default (trip, entry fee, equipment, travel and lodging costs to racing, the rest to personal). It lowers that account balance.',
     inputSchema: z.object({
       amount: z.number().positive(),
       category: z.enum(['lodging', 'travel', 'food', 'entry_fees', 'equipment', 'other']),
       memo: z.string().min(1).max(200),
       spent_on: DateStr.optional(),
       trip_id: z.uuid().optional(),
+      account: Account.optional(),
     }),
   }, async (a) =>
     ok(must(await supabase.from('expenses').insert({
       amount: a.amount, category: a.category, memo: a.memo,
       spent_on: a.spent_on ?? denverToday(), trip_id: a.trip_id ?? null,
-    }).select('id, amount, category, spent_on, trip_id').single())))
+      account: a.account ?? expenseAccount(a.category, !!a.trip_id),
+    }).select('id, amount, category, spent_on, trip_id, account').single())))
+
+  server.registerTool('set_account_balance', {
+    description:
+      "Set what Ivan's racing or personal bank account holds right now, when he tells you his actual balance. Saved as a new checkpoint; income and expenses logged afterwards move it. Earlier checkpoints are kept.",
+    inputSchema: z.object({
+      account: Account,
+      balance: z.number(),
+      note: z.string().max(120).optional(),
+    }),
+  }, async (a) =>
+    ok(must(await supabase.from('account_balances').insert({
+      account: a.account, balance: Math.round(a.balance * 100) / 100, note: a.note ?? null,
+    }).select('account, balance, note, created_at').single())))
 
   server.registerTool('replan_schedule', {
     description:

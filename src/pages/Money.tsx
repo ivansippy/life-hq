@@ -7,6 +7,8 @@ import { dayMonth, monthRange } from '../lib/dates'
 import { MONTHLY_TARGET } from '../lib/config'
 import { cx, label as nice, surface } from '../lib/styles'
 import { Button, ErrorText, IconButton, Input, Muted, PageHeader, Progress, SectionTitle, Segmented, Select } from '../components/ui'
+import AccountsCard from '../components/AccountsCard'
+import { ACCOUNTS, expenseAccount, incomeAccount, type Account } from '../lib/accounts'
 
 const INCOME_SOURCES = ['job', 'client', 'sponsor', 'other']
 const EXPENSE_CATEGORIES = ['travel', 'lodging', 'food', 'entry_fees', 'equipment', 'other']
@@ -23,6 +25,7 @@ type Entry = {
   memo: string | null
   amount: number
   date: string
+  account: Account | null
 }
 
 export default function Money() {
@@ -32,15 +35,19 @@ export default function Money() {
   const [label, setLabel] = useState('job')
   const [memo, setMemo] = useState('')
   const [date, setDate] = useState(localDate())
+  // Account follows the category until you pick one yourself
+  const [account, setAccount] = useState<Account>('personal')
+  const [accountPicked, setAccountPicked] = useState(false)
+  const [version, setVersion] = useState(0) // bumps after every change so balances reload
   const [error, setError] = useState('')
   const today = useToday()
   const { start, end, name } = monthRange(today)
 
   async function load() {
     const [inc, exp] = await Promise.all([
-      supabase.from('income').select('id, source_type, memo, amount, received_on')
+      supabase.from('income').select('id, source_type, memo, amount, received_on, account')
         .gte('received_on', start).lt('received_on', end),
-      supabase.from('expenses').select('id, category, memo, amount, spent_on')
+      supabase.from('expenses').select('id, category, memo, amount, spent_on, account')
         .gte('spent_on', start).lt('spent_on', end),
     ])
     if (inc.error || exp.error) {
@@ -50,22 +57,28 @@ export default function Money() {
     const all: Entry[] = [
       ...inc.data.map((r) => ({
         id: r.id, kind: 'income' as const, label: r.source_type,
-        memo: r.memo, amount: Number(r.amount), date: r.received_on,
+        memo: r.memo, amount: Number(r.amount), date: r.received_on, account: r.account,
       })),
       ...exp.data.map((r) => ({
         id: r.id, kind: 'expense' as const, label: r.category,
-        memo: r.memo, amount: Number(r.amount), date: r.spent_on,
+        memo: r.memo, amount: Number(r.amount), date: r.spent_on, account: r.account,
       })),
     ]
     all.sort((a, b) => b.date.localeCompare(a.date))
     setEntries(all)
+    setVersion((v) => v + 1)
   }
 
   useEffect(() => { load() }, [])
 
+  function pickLabel(k: Kind, l: string) {
+    setLabel(l)
+    if (!accountPicked) setAccount(k === 'income' ? incomeAccount(l) : expenseAccount(l))
+  }
+
   function switchKind(k: Kind) {
     setKind(k)
-    setLabel(k === 'income' ? 'job' : 'travel')
+    pickLabel(k, k === 'income' ? 'job' : 'travel')
   }
 
   async function add(e: React.FormEvent) {
@@ -79,10 +92,10 @@ export default function Money() {
     const { error } =
       kind === 'income'
         ? await supabase.from('income').insert({
-            source_type: label, memo: memo || null, amount: n, received_on: date,
+            source_type: label, memo: memo || null, amount: n, received_on: date, account,
           })
         : await supabase.from('expenses').insert({
-            category: label, memo: memo || label, amount: n, spent_on: date,
+            category: label, memo: memo || label, amount: n, spent_on: date, account,
           })
     if (error) {
       setError(error.message)
@@ -90,6 +103,8 @@ export default function Money() {
     }
     setAmount('')
     setMemo('')
+    setAccountPicked(false)
+    setAccount(kind === 'income' ? incomeAccount(label) : expenseAccount(label))
     load()
   }
 
@@ -113,6 +128,8 @@ export default function Money() {
   return (
     <div className="space-y-4">
       <PageHeader title="Money" subtitle={name} />
+
+      <AccountsCard version={version} />
 
       <section className={cx(surface, 'space-y-4 p-4 sm:p-5')}>
         <div className="grid grid-cols-3 gap-3">
@@ -139,13 +156,24 @@ export default function Money() {
             type="number" inputMode="decimal" step="0.01" placeholder="Amount"
             value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount"
           />
-          <Select value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Category">
+          <Select value={label} onChange={(e) => pickLabel(kind, e.target.value)} aria-label="Category">
             {(kind === 'income' ? INCOME_SOURCES : EXPENSE_CATEGORIES).map((o) => (
               <option key={o} value={o}>{nice(o)}</option>
             ))}
           </Select>
           <Input placeholder="Note (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} aria-label="Note" />
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-zinc-400">{kind === 'income' ? 'Into' : 'Paid from'}</span>
+          <Segmented
+            options={ACCOUNTS}
+            value={account}
+            onChange={(a) => {
+              setAccount(a)
+              setAccountPicked(true)
+            }}
+          />
         </div>
         {error && <ErrorText>{error}</ErrorText>}
         <Button variant="primary" className="w-full">
@@ -167,7 +195,7 @@ export default function Money() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-zinc-100">{note ?? nice(e.label)}</p>
                   <p className="text-xs text-zinc-500">
-                    {dayMonth(e.date)}{note && `, ${nice(e.label).toLowerCase()}`}
+                    {dayMonth(e.date)}{note && `, ${nice(e.label).toLowerCase()}`}{e.account && `, ${e.account}`}
                   </p>
                 </div>
                 <span className={cx('text-sm font-medium tabular-nums', e.kind === 'income' ? 'text-emerald-400' : 'text-zinc-300')}>

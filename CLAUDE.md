@@ -107,8 +107,9 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end` |
 | `deliverables` | `sponsor_id` (cascade), `type` (post/story/video/appearance/report), `due_date`, `status` (todo/drafted/done), `notes` |
 | `posts` | `deliverable_id` (set null), `platform`, `caption`, `scheduled_at`, `status` |
-| `income` | `source_type` (sponsor/client/job/other), `sponsor_id`, `client_id`, `amount`, `received_on`; check keeps FKs consistent with type |
-| `expenses` | `trip_id` (set null), `memo` (not null), `category`, `amount`, `spent_on` |
+| `income` | `source_type` (sponsor/client/job/other), `sponsor_id`, `client_id`, `amount`, `received_on`, `account` (racing/personal, null on older rows); check keeps FKs consistent with type |
+| `expenses` | `trip_id` (set null), `memo` (not null), `category`, `amount`, `spent_on`, `account` (racing/personal) |
+| `account_balances` | balance checkpoints: `account` (racing/personal), `balance`, `note`, `created_at`. Current balance = latest checkpoint + income − expenses for that account with `created_at` after it (`lib/accounts.ts`, `get_money`). Adjusting inserts a new row; history is kept. |
 | `trips` | `name`, `destination`, `start_date`, `end_date`, `budget`, `notes` |
 | `day_hours` | per-day work hours that override the settings defaults: `date` (unique per user), `minutes`, `note`. Set on the Calendar, read by plan-schedule (training cuts still apply). In the `supabase_realtime` publication with `tasks` and `leads`. |
 | `briefs` | `brief_date`, `content` jsonb; unique (user_id, brief_date) |
@@ -157,7 +158,7 @@ The CLI asks for confirmation before deploying to production; in agent runs, ask
 
 Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role key, which **bypasses RLS**, so every query on that path must filter `.eq('user_id', userId)`.
 
-**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `replan_schedule`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`. No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
+**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `set_account_balance`, `replan_schedule`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`. No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
 
 ---
 

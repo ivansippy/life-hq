@@ -40,6 +40,7 @@ export default function TripCard({ trip, onChange }: { trip: Trip; onChange: () 
     if (!(n > 0)) return setError('Enter an amount above $0')
     const { error } = await supabase.from('expenses').insert({
       trip_id: trip.id, category, memo: memo || category, amount: n, spent_on: localDate(),
+      account: 'racing', // trips are race travel, paid from the racing account
     })
     if (error) return setError(error.message)
     setAmount('')
