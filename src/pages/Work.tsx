@@ -4,25 +4,33 @@ import { supabase } from '../lib/supabase'
 import { cx, surface } from '../lib/styles'
 import ProjectCard, { type Project } from '../components/ProjectCard'
 import ClientsList from '../components/ClientsList'
+import Pipeline, { ServiceSelect } from '../components/Pipeline'
+import CrmStats from '../components/CrmStats'
+import { loadServices, type Service } from '../lib/crm'
 import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, Segmented, Select } from '../components/ui'
 
-// Work holds everything for the business. Phase 2 adds Pipeline, phase 3 Invoices.
+// Work holds everything for the business. Phase 3 adds Invoices.
 const TABS = [
   { value: 'projects', label: 'Projects' },
   { value: 'clients', label: 'Clients' },
+  { value: 'pipeline', label: 'Pipeline' },
 ] as const
 type Tab = (typeof TABS)[number]['value']
 
 export default function Work() {
   // The tab lives in the address (?tab=clients) so links and the back button land on it
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'clients' ? 'clients' : 'projects'
+  const tab: Tab = TABS.find((t) => t.value === params.get('tab'))?.value ?? 'projects'
+  // Bumped whenever deals, retainers or projects change, so the stats reload
+  const [version, setVersion] = useState(0)
+  const bump = useCallback(() => setVersion((v) => v + 1), [])
 
   return (
     <div className="space-y-4">
       <PageHeader title="Work" />
+      <CrmStats version={version} />
       <Segmented options={TABS} value={tab} onChange={(t) => setParams(t === 'projects' ? {} : { tab: t }, { replace: true })} />
-      {tab === 'clients' ? <ClientsList /> : <Projects />}
+      {tab === 'clients' ? <ClientsList /> : tab === 'pipeline' ? <Pipeline onChange={bump} /> : <Projects onChange={bump} />}
     </div>
   )
 }
@@ -31,9 +39,11 @@ type Client = { id: string; name: string }
 
 const NEW = '__new'
 
-function Projects() {
+function Projects({ onChange }: { onChange: () => void }) {
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
+  const [services, setServices] = useState<Service[]>([])
+  const [serviceId, setServiceId] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [clientId, setClientId] = useState(NEW)
   const [newClient, setNewClient] = useState('')
@@ -44,11 +54,11 @@ function Projects() {
 
   // Fetch and apply are split so the effect only sets state in a callback
   const fetchData = useCallback(async () => {
-    const [p, c] = await Promise.all([
+    const [p, c, s] = await Promise.all([
       supabase
         .from('projects')
         .select(`
-          id, name, deadline, quoted_amount,
+          id, name, deadline, quoted_amount, client_id, service_id,
           clients ( name ),
           tasks ( id, title, est_minutes, due_date, scheduled_for, done, at_risk )
         `)
@@ -56,19 +66,37 @@ function Projects() {
         .order('deadline', { nullsFirst: false })
         .order('created_at', { referencedTable: 'tasks' }),
       supabase.from('clients').select('id, name').order('name'),
+      loadServices().catch(() => [] as Service[]),
     ])
     if (p.error || c.error) return { error: (p.error ?? c.error)!.message }
-    return { projects: p.data as unknown as Project[], clients: c.data as Client[] }
+    return { projects: p.data as unknown as Project[], clients: c.data as Client[], services: s }
   }, [])
 
   const apply = useCallback((r: Awaited<ReturnType<typeof fetchData>>) => {
     if ('error' in r) return setError(r.error ?? 'Load failed')
     setProjects(r.projects)
     setClients(r.clients)
+    setServices(r.services)
     if (r.clients.length > 0) setClientId((prev) => (prev === NEW ? r.clients[0].id : prev))
   }, [])
 
-  const load = () => fetchData().then(apply)
+  const load = () => {
+    fetchData().then(apply)
+    onChange()
+  }
+
+  // The retainer to offer when a project for this service is done
+  const offerFor = (p: Project) => {
+    const s = services.find((x) => x.id === p.service_id)
+    return s?.follow_on_service_id ? services.find((x) => x.id === s.follow_on_service_id) : undefined
+  }
+
+  function pickService(id: string) {
+    setServiceId(id)
+    const s = services.find((x) => x.id === id)
+    if (s && !quoted) setQuoted(String(s.price))
+    if (s && !name) setName(s.name)
+  }
 
   useEffect(() => {
     fetchData().then(apply)
@@ -96,10 +124,11 @@ function Projects() {
       name,
       deadline: deadline || null,
       quoted_amount: quoted ? Number(quoted) : null,
+      service_id: serviceId || null,
     })
     if (error) return setError(error.message)
 
-    setName(''); setDeadline(''); setQuoted(''); setNewClient('')
+    setName(''); setDeadline(''); setQuoted(''); setNewClient(''); setServiceId('')
     setShowForm(false)
     load()
   }
@@ -129,6 +158,9 @@ function Projects() {
               <Input value={newClient} onChange={(e) => setNewClient(e.target.value)} className="w-full" />
             </Field>
           )}
+          <Field label="Service">
+            <ServiceSelect services={services} value={serviceId} onChange={pickService} kinds={['one_time', 'hourly']} />
+          </Field>
           <Field label="Project name">
             <Input value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
           </Field>
@@ -150,7 +182,7 @@ function Projects() {
         <AddButton onClick={() => setShowForm(true)}>Add project</AddButton>
       )}
 
-      {projects.map((p) => <ProjectCard key={p.id} project={p} onChange={load} />)}
+      {projects.map((p) => <ProjectCard key={p.id} project={p} offer={offerFor(p)} onChange={load} />)}
       {projects.length === 0 && <Muted>No active projects.</Muted>}
     </div>
   )

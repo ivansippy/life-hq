@@ -5,8 +5,9 @@ import { money } from '../lib/format'
 import { shortDate, daysBetween } from '../lib/dates'
 import { useToday } from '../lib/useToday'
 import { cx, surface } from '../lib/styles'
+import { priceLabel, type Service } from '../lib/crm'
 import PlanWithClaude from './PlanWithClaude'
-import { Badge, Button, Checkbox, ErrorText, IconButton, Input } from './ui'
+import { Badge, Button, Checkbox, ErrorText, Field, IconButton, Input } from './ui'
 
 export type ProjectTask = {
   id: string
@@ -23,19 +24,31 @@ export type Project = {
   name: string
   deadline: string | null
   quoted_amount: number | null
+  client_id: string | null
+  service_id: string | null
   clients: { name: string } | null
   tasks: ProjectTask[]
 }
 
 const hrs = (min: number) => `${+(min / 60).toFixed(2)}h`
 
-export default function ProjectCard({ project, onChange }: { project: Project; onChange: () => void }) {
+export default function ProjectCard({
+  project,
+  offer,
+  onChange,
+}: {
+  project: Project
+  /** The retainer to offer once this project is done (from its service) */
+  offer?: Service
+  onChange: () => void
+}) {
   const today = useToday()
   const [title, setTitle] = useState('')
   const [est, setEst] = useState('1')
   const [due, setDue] = useState('')
   const [error, setError] = useState('')
   const [planning, setPlanning] = useState(false)
+  const [offering, setOffering] = useState(false)
 
   async function addTask(e: React.FormEvent) {
     e.preventDefault()
@@ -70,8 +83,15 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
 
   async function complete() {
     if (!confirm(`Mark ${project.name} as done?`)) return
-    await supabase.from('projects').update({ status: 'done' }).eq('id', project.id)
+    const { error } = await supabase.from('projects').update({ status: 'done' }).eq('id', project.id)
+    if (error) return setError(error.message)
+    // A finished build is the moment to offer the matching retainer
+    if (offer && project.client_id) return setOffering(true)
     onChange()
+  }
+
+  if (offering && offer) {
+    return <RetainerOffer project={project} offer={offer} onDone={onChange} />
   }
 
   const open = project.tasks.filter((t) => !t.done)
@@ -156,6 +176,79 @@ export default function ProjectCard({ project, onChange }: { project: Project; o
         <Button>Add</Button>
       </form>
       {error && <ErrorText>{error}</ErrorText>}
+    </section>
+  )
+}
+
+/** Shown after Complete when the project's service has a follow on retainer */
+function RetainerOffer({ project, offer, onDone }: { project: Project; offer: Service; onDone: () => void }) {
+  const today = useToday()
+  const [starting, setStarting] = useState(false)
+  const [start, setStart] = useState('')
+  const [amount, setAmount] = useState(String(offer.price))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const client = project.clients?.name ?? 'this client'
+
+  // Track the offer as a deal at proposal stage, so it shows in the pipeline
+  async function createDeal() {
+    setBusy(true)
+    const { error } = await supabase.from('deals').insert({
+      client_id: project.client_id,
+      service_id: offer.id,
+      value: offer.price,
+      stage: 'proposal',
+      notes: `Follow on from ${project.name}`,
+    })
+    setBusy(false)
+    if (error) return setError(error.message)
+    onDone()
+  }
+
+  // They already said yes
+  async function startRetainer() {
+    const n = Number(amount)
+    if (!(n > 0)) return setError('Monthly amount must be above 0')
+    setBusy(true)
+    const date = start || today
+    const { error } = await supabase.from('retainers').insert({
+      client_id: project.client_id,
+      service_id: offer.id,
+      monthly_amount: n,
+      start_date: date,
+      next_bill_date: date,
+    })
+    setBusy(false)
+    if (error) return setError(error.message)
+    onDone()
+  }
+
+  return (
+    <section className={cx(surface, 'space-y-3 p-4 sm:p-5')}>
+      <div>
+        <h2 className="font-semibold text-zinc-50">{project.name} is done</h2>
+        <p className="text-sm text-zinc-400">
+          Offer {client} the {offer.name} ({priceLabel(offer)})?
+        </p>
+      </div>
+      {starting ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Monthly ($)">
+            <Input type="number" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-28" />
+          </Field>
+          <Field label="Start date">
+            <Input type="date" value={start || today} onChange={(e) => setStart(e.target.value)} />
+          </Field>
+          <Button size="sm" variant="primary" disabled={busy} onClick={startRetainer}>Start retainer</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="primary" disabled={busy} onClick={createDeal}>Create deal</Button>
+          <Button size="sm" disabled={busy} onClick={() => setStarting(true)}>They said yes, start retainer</Button>
+        </div>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+      <Button size="sm" variant="ghost" onClick={onDone}>Not now</Button>
     </section>
   )
 }

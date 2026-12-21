@@ -4,7 +4,7 @@ import { useToday } from '../lib/useToday'
 import { supabase } from '../lib/supabase'
 import { money, localDate } from '../lib/format'
 import { dayMonth, monthRange } from '../lib/dates'
-import { MONTHLY_TARGET } from '../lib/config'
+import { loadMonthlyTarget } from '../lib/crm'
 import { cx, label as nice, surface } from '../lib/styles'
 import { Button, ErrorText, IconButton, Input, Muted, PageHeader, Progress, SectionTitle, Segmented, Select } from '../components/ui'
 import AccountsCard from '../components/AccountsCard'
@@ -40,6 +40,7 @@ export default function Money() {
   const [accountPicked, setAccountPicked] = useState(false)
   const [clients, setClients] = useState<{ id: string; name: string }[]>([])
   const [clientId, setClientId] = useState('')
+  const [target, setTarget] = useState(0)
   const [version, setVersion] = useState(0) // bumps after every change so balances reload
   const [error, setError] = useState('')
   const today = useToday()
@@ -74,6 +75,7 @@ export default function Money() {
   }
 
   useEffect(() => { load() }, [])
+  useEffect(() => { loadMonthlyTarget().then(setTarget) }, [])
 
   function pickLabel(k: Kind, l: string) {
     setLabel(l)
@@ -123,7 +125,7 @@ export default function Money() {
   // Derived values: calculated from entries, never stored separately
   const earned = entries.filter((e) => e.kind === 'income').reduce((sum, e) => sum + e.amount, 0)
   const spent = entries.filter((e) => e.kind === 'expense').reduce((sum, e) => sum + e.amount, 0)
-  const pct = Math.min(100, Math.round((earned / MONTHLY_TARGET) * 100))
+  const pct = Math.min(100, Math.round((earned / (target || 1)) * 100))
 
   const stats = [
     { title: 'Earned', value: earned, color: 'text-emerald-400' },
@@ -149,7 +151,7 @@ export default function Money() {
         <div className="space-y-1.5">
           <Progress pct={pct} />
           <div className="flex justify-between text-xs text-zinc-500">
-            <span>Toward {money(MONTHLY_TARGET)} target</span>
+            <span>Toward {money(target)} target</span>
             <span className="tabular-nums">{pct}%</span>
           </div>
         </div>

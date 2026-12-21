@@ -52,12 +52,13 @@ src/
     supabase.ts            client (fails fast if env vars missing)
     format.ts              money(), localDate()
     dates.ts               monthRange(), addDays(), daysBetween(), shortDate()
-    config.ts              MONTHLY_TARGET (to be replaced by settings.monthly_target)
+    clients.ts             client + interaction types, status labels
+    crm.ts                 services/deals/retainers types, stage labels, loadServices(), loadMonthlyTarget(), loadPipelineSummary()
     styles.ts              shared class names: cx(), surface, buttonClass(), fieldClass, badgeClass(), label()
     useToday.ts            live local date hook (visibilitychange + 60s tick)
   pages/
     Today.tsx              brief, workout, money, next trip, deliverables, Plan my week, tasks
-    Work.tsx               business hub, tabs via ?tab=: Projects (projects → estimated tasks), Clients
+    Work.tsx               business hub: CRM stats (MRR, open pipeline, won this month, target), tabs via ?tab=: Projects, Clients, Pipeline
     ClientDetail.tsx       /clients/:id: contact, lifetime revenue, projects, timeline (+ source lead)
     Outreach.tsx           lead pipeline by track (client / job / sponsor)
     Money.tsx              month income/expenses vs target
@@ -105,7 +106,10 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
 | `clients` | `name`, `status` (prospect/active/past), `contact_name`, `email`, `phone`, `industry`, `source_lead_id` (unique, set null), `notes`, `updated_at`. Convert a lead with `rpc('convert_lead_to_client')` (security invoker, idempotent, marks the lead won, links by name if a client already exists). |
 | `interactions` | client timeline: exactly one of `client_id` / `lead_id` (cascade), `type` (email/call/meeting/note), `date`, `summary`. A client page shows its own entries plus its source lead's. |
-| `projects` | `client_id` (nullable, set null: deleting a client keeps its projects), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
+| `services` | catalog: `name`, `kind` (one_time/recurring/hourly), `price`, `price_is_from` ("$1,500+"), `follow_on_service_id` (retainer offered when a project for this service is done), `active`, `sort`. Seeded in the phase 2 migration. |
+| `deals` | `client_id` and/or `lead_id` (at least one; converting the lead fills client_id), `service_id`, `project_id`, `value`, `stage` (snapshot_sent/call/proposal/won/lost), `expected_close`, `closed_on` (trigger `deal_stage_dates` stamps the Denver date on won/lost, clears it if reopened). |
+| `retainers` | `client_id` (cascade), `service_id`, `monthly_amount`, `start_date`, `status` (active/paused/cancelled), `next_bill_date`. MRR = sum of active `monthly_amount`. |
+| `projects` | `service_id` (set null), `client_id` (nullable, set null: deleting a client keeps its projects), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
 | `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end` |
 | `deliverables` | `sponsor_id` (cascade), `type` (post/story/video/appearance/report), `due_date`, `status` (todo/drafted/done), `notes` |
 | `posts` | `deliverable_id` (set null), `platform`, `caption`, `scheduled_at`, `status` |
@@ -199,7 +203,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 2. **Build the "not built yet" list above**, via migrations.
 3. **Lint clean.** `set-state-in-effect` in the pages' data loading, `any` in Edge Functions.
 4. **Generated types.** `npx supabase gen types typescript --project-id wbxcrfdrslbpvufpzzvf > src/lib/database.types.ts`, type the Supabase client, and remove `as unknown as` casts.
-5. **Small cleanups:** read the monthly target from `settings.monthly_target` everywhere (Money page, MoneyCard) and delete `lib/config.ts`; add the time chips to ProjectCard completions too.
+5. **Small cleanups:** add the time chips to ProjectCard completions too. (Monthly target now comes from `settings.monthly_target`, editable in Settings.)
 6. **Tests for the pure scheduler.** `deno test` for `_shared/scheduler.ts` (EDF ordering, big-task rule, at-risk flagging, weekend capacity).
 7. **TrainingPeaks gap.** Coach Rotem's planned workouts live in TrainingPeaks, which has no personal API. Find out if Ivan has TrainingPeaks Premium Calendar Sync into intervals.icu; otherwise propose options. Don't use cookie-scraping tools.
 8. **Custom SMTP (optional).** Free-tier Supabase can't edit email templates without custom SMTP. Resend on waterfalldigital.co would unlock templates and remove the auth email rate limit.

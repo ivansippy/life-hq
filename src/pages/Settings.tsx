@@ -8,6 +8,7 @@ export default function Settings() {
   const [aboutMe, setAboutMe] = useState('')
   const [weekday, setWeekday] = useState('4')
   const [weekend, setWeekend] = useState('2')
+  const [target, setTarget] = useState('')
   const [profileMsg, setProfileMsg] = useState('')
   const [password, setPassword] = useState('')
   const [pwMsg, setPwMsg] = useState('')
@@ -15,13 +16,14 @@ export default function Settings() {
   useEffect(() => {
     supabase
       .from('settings')
-      .select('about_me, weekday_minutes, weekend_minutes')
+      .select('about_me, weekday_minutes, weekend_minutes, monthly_target')
       .single()
       .then(({ data }) => {
         if (!data) return
         setAboutMe(data.about_me ?? '')
         setWeekday(String(data.weekday_minutes / 60))
         setWeekend(String(data.weekend_minutes / 60))
+        setTarget(String(Number(data.monthly_target)))
       })
   }, [])
 
@@ -34,6 +36,7 @@ export default function Settings() {
         about_me: aboutMe,
         weekday_minutes: Math.round(Number(weekday) * 60),
         weekend_minutes: Math.round(Number(weekend) * 60),
+        ...(Number(target) > 0 && { monthly_target: Number(target) }),
         updated_at: new Date().toISOString(),
       })
       .eq('user_id', user!.id)
@@ -66,6 +69,9 @@ export default function Settings() {
           </Field>
           <Field label="Weekend work hours">
             <Input type="number" step="0.5" value={weekend} onChange={(e) => setWeekend(e.target.value)} className="w-full" />
+          </Field>
+          <Field label="Monthly income target ($)">
+            <Input type="number" inputMode="decimal" step="100" value={target} onChange={(e) => setTarget(e.target.value)} className="w-full" />
           </Field>
         </div>
         <div className="flex items-center gap-3">

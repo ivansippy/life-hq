@@ -18,6 +18,18 @@ import {
   type InteractionType,
 } from '../lib/clients'
 import {
+  DEAL_FIELDS,
+  RETAINER_FIELDS,
+  STAGE_LABEL,
+  STAGE_TONE,
+  loadServices,
+  unit,
+  type Deal,
+  type Retainer,
+  type Service,
+} from '../lib/crm'
+import { RetainerForm, RetainerList } from '../components/Pipeline'
+import {
   Badge,
   Button,
   ErrorText,
@@ -34,7 +46,17 @@ import {
 
 type ProjectRow = { id: string; name: string; status: 'active' | 'done' | 'paused'; deadline: string | null; quoted_amount: number | null }
 type SourceLead = { id: string; name: string; why: string | null; url: string | null; status: string; created_at: string }
-type Data = { client: Client; projects: ProjectRow[]; interactions: Interaction[]; lead: SourceLead | null; revenue: number; payments: number }
+type Data = {
+  client: Client
+  projects: ProjectRow[]
+  interactions: Interaction[]
+  lead: SourceLead | null
+  revenue: number
+  payments: number
+  deals: Deal[]
+  retainers: Retainer[]
+  services: Service[]
+}
 
 const PROJECT_TONE: Record<ProjectRow['status'], Tone> = { active: 'blue', done: 'green', paused: 'muted' }
 
@@ -43,6 +65,7 @@ export default function ClientDetail() {
   const navigate = useNavigate()
   const [data, setData] = useState<Data | null>(null)
   const [editing, setEditing] = useState(false)
+  const [addingRetainer, setAddingRetainer] = useState(false)
   const [error, setError] = useState('')
 
   const fetchData = useCallback(async (): Promise<Data | { error: string }> => {
@@ -58,15 +81,18 @@ export default function ClientDetail() {
       ? supabase.from('interactions').select('*').or(`client_id.eq.${id},lead_id.eq.${client.source_lead_id}`)
       : supabase.from('interactions').select('*').eq('client_id', id)
 
-    const [p, i, inc, lead] = await Promise.all([
+    const [p, i, inc, lead, d, r, services] = await Promise.all([
       supabase.from('projects').select('id, name, status, deadline, quoted_amount').eq('client_id', id).order('deadline', { ascending: false, nullsFirst: true }),
       timeline.order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('income').select('amount').eq('client_id', id),
       client.source_lead_id
         ? supabase.from('leads').select('id, name, why, url, status, created_at').eq('id', client.source_lead_id).maybeSingle()
         : Promise.resolve({ data: null, error: null }),
+      supabase.from('deals').select(DEAL_FIELDS).eq('client_id', id).order('created_at', { ascending: false }),
+      supabase.from('retainers').select(RETAINER_FIELDS).eq('client_id', id).order('start_date', { ascending: false }),
+      loadServices().catch(() => [] as Service[]),
     ])
-    const err = p.error ?? i.error ?? inc.error ?? lead.error
+    const err = p.error ?? i.error ?? inc.error ?? lead.error ?? d.error ?? r.error
     if (err) return { error: err.message }
     return {
       client,
@@ -75,6 +101,9 @@ export default function ClientDetail() {
       lead: lead.data as SourceLead | null,
       revenue: (inc.data ?? []).reduce((t, r) => t + Number(r.amount), 0),
       payments: (inc.data ?? []).length,
+      deals: (d.data as unknown as Deal[]).map((x) => ({ ...x, value: Number(x.value) })),
+      retainers: (r.data as unknown as Retainer[]).map((x) => ({ ...x, monthly_amount: Number(x.monthly_amount) })),
+      services,
     }
   }, [id])
 
@@ -114,7 +143,9 @@ export default function ClientDetail() {
     )
   }
 
-  const { client, projects, interactions, lead, revenue, payments } = data
+  const { client, projects, interactions, lead, revenue, payments, deals, retainers, services } = data
+  const serviceById = new Map(services.map((s) => [s.id, s]))
+  const mrr = retainers.filter((r) => r.status === 'active').reduce((t, r) => t + r.monthly_amount, 0)
 
   return (
     <div className="space-y-6">
@@ -136,6 +167,7 @@ export default function ClientDetail() {
           <p className="text-2xl font-semibold tracking-tight text-emerald-400 tabular-nums">{money(revenue)}</p>
           <p className="text-xs text-zinc-500">
             {payments === 0 ? 'No payments tagged to this client yet' : `${payments} payment${payments === 1 ? '' : 's'}`}
+            {mrr > 0 && `, ${money(mrr)}/mo in retainers`}
           </p>
         </div>
 
@@ -205,6 +237,59 @@ export default function ClientDetail() {
                 <Badge tone={PROJECT_TONE[p.status]}>{label(p.status)}</Badge>
               </li>
             ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Retainers */}
+      <section className="space-y-2">
+        <SectionTitle
+          aside={
+            !addingRetainer && (
+              <button type="button" onClick={() => setAddingRetainer(true)} className="text-xs text-zinc-500 hover:text-zinc-200">
+                Add retainer
+              </button>
+            )
+          }
+        >
+          Retainers
+        </SectionTitle>
+        {addingRetainer && (
+          <RetainerForm
+            clients={[{ id: client.id, name: client.name }]}
+            services={services}
+            onCancel={() => setAddingRetainer(false)}
+            onSaved={() => {
+              setAddingRetainer(false)
+              reload()
+            }}
+          />
+        )}
+        <RetainerList retainers={retainers} serviceById={serviceById} onChange={reload} showClient={false} />
+      </section>
+
+      {/* Deals */}
+      <section className="space-y-2">
+        <SectionTitle aside={<Link to="/work?tab=pipeline" className="text-xs text-zinc-500 hover:text-zinc-200">Pipeline</Link>}>
+          Deals
+        </SectionTitle>
+        {deals.length === 0 ? (
+          <Muted>No deals yet.</Muted>
+        ) : (
+          <ul className={cx(surface, 'divide-y divide-white/[0.04]')}>
+            {deals.map((d) => {
+              const s = d.service_id ? serviceById.get(d.service_id) : undefined
+              return (
+                <li key={d.id} className="flex items-center gap-3 px-4 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-zinc-100">{s?.name ?? 'Deal'}</span>
+                    {d.notes && <span className="block truncate text-xs text-zinc-500">{d.notes}</span>}
+                  </span>
+                  <span className="text-sm text-zinc-400 tabular-nums">{money(d.value)}{unit(s?.kind)}</span>
+                  <Badge tone={STAGE_TONE[d.stage]}>{STAGE_LABEL[d.stage]}</Badge>
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
