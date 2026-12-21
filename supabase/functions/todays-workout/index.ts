@@ -1,5 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import type { IcuEvent, IcuWellness } from '../_shared/intervals.ts'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -40,13 +41,13 @@ Deno.serve(async (req) => {
   ])
   if (!eventsRes.ok) return json({ error: `intervals.icu returned ${eventsRes.status}` }, 502)
 
-  const events = await eventsRes.json()
-  const wellness = wellnessRes.ok ? await wellnessRes.json() : null
+  const events: IcuEvent[] = await eventsRes.json()
+  const wellness: IcuWellness | null = wellnessRes.ok ? await wellnessRes.json() : null
 
   // 4. Send back only what the app needs
   const workouts = events
-    .filter((e: any) => e.category === 'WORKOUT')
-    .map((e: any) => ({
+    .filter((e) => e.category === 'WORKOUT')
+    .map((e) => ({
       name: e.name,
       description: e.description ?? '',
       load: e.icu_training_load ?? null,
@@ -55,7 +56,7 @@ Deno.serve(async (req) => {
 
   const fitness = wellness?.ctl ?? null
   const fatigue = wellness?.atl ?? null
-  const ride = wellness?.sportInfo?.find((s: any) => s.type === 'Ride')
+  const ride = wellness?.sportInfo?.find((s) => s.type === 'Ride')
 
   return json({
     workouts,

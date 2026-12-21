@@ -71,7 +71,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       at_risk: must(atRisk),
       deliverables_next_7_days: must(deliverables),
       money: {
-        earned_this_month: must(income).reduce((sum: number, r: any) => sum + Number(r.amount), 0),
+        earned_this_month: must(income).reduce((sum: number, r: { amount: number | string }) => sum + Number(r.amount), 0),
         monthly_target: Number(must(settings).monthly_target),
       },
       next_trip: maybe(trip),
@@ -109,13 +109,14 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     const rows = must(await supabase.from('projects')
       .select('id, name, deadline, quoted_amount, clients ( id, name ), tasks ( est_minutes, done )')
       .eq('status', 'active').order('deadline', { nullsFirst: false }))
-    return ok(rows.map((p: any) => {
-      const open = p.tasks.filter((t: any) => !t.done)
+    type ProjectRow = { tasks: { est_minutes: number | null; done: boolean }[] }
+    return ok(rows.map((p: ProjectRow) => {
+      const open = p.tasks.filter((t) => !t.done)
       return {
         ...p,
         tasks: undefined,
         open_tasks: open.length,
-        remaining_hours: +(open.reduce((s: number, t: any) => s + (t.est_minutes ?? 0), 0) / 60).toFixed(2),
+        remaining_hours: +(open.reduce((s: number, t) => s + (t.est_minutes ?? 0), 0) / 60).toFixed(2),
       }
     }))
   })
@@ -128,8 +129,8 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     const rows = must(await supabase.from('sponsors')
       .select('id, name, support_type, cash_value, product_value, contract_end, deliverables ( id, type, due_date, status, notes )')
       .order('name'))
-    return ok(include_done ? rows : rows.map((s: any) => ({
-      ...s, deliverables: s.deliverables.filter((d: any) => d.status !== 'done'),
+    return ok(include_done ? rows : rows.map((s: { deliverables: { status: string }[] }) => ({
+      ...s, deliverables: s.deliverables.filter((d) => d.status !== 'done'),
     })))
   })
 
@@ -146,7 +147,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       supabase.from('settings').select('monthly_target').single(),
     ])
     const income = must(inc), expenses = must(exp)
-    const sum = (rows: any[]) => rows.reduce((t, r) => t + Number(r.amount), 0)
+    const sum = (rows: { amount: number | string }[]) => rows.reduce((t, r) => t + Number(r.amount), 0)
 
     // Each account: latest checkpoint plus income minus expenses logged after it
     const cps = must(await supabase.from('account_balances').select('account, balance, created_at')
@@ -178,9 +179,9 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     let q = supabase.from('trips').select('id, name, destination, start_date, end_date, budget, notes, expenses ( amount )')
     if (!include_past) q = q.gte('end_date', denverToday())
     const rows = must(await q.order('start_date'))
-    return ok(rows.map((t: any) => ({
+    return ok(rows.map((t: { expenses: { amount: number | string }[] }) => ({
       ...t, expenses: undefined,
-      spent: t.expenses.reduce((s: number, x: any) => s + Number(x.amount), 0),
+      spent: t.expenses.reduce((s: number, x) => s + Number(x.amount), 0),
     })))
   })
 
@@ -276,7 +277,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
     if (matches.length !== 1) {
       const all = must(await supabase.from('sponsors').select('name'))
       throw new Error(
-        `${matches.length === 0 ? 'No sponsor matches' : 'Several sponsors match'} "${a.sponsor_name}". Sponsors: ${all.map((s: any) => s.name).join(', ')}`,
+        `${matches.length === 0 ? 'No sponsor matches' : 'Several sponsors match'} "${a.sponsor_name}". Sponsors: ${all.map((s: { name: string }) => s.name).join(', ')}`,
       )
     }
     const row = must(await supabase.from('deliverables').insert({

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { cx, surface } from '../lib/styles'
 import SponsorCard, { type Sponsor } from '../components/SponsorCard'
@@ -20,20 +20,24 @@ export default function Sponsors() {
   const [contractEnd, setContractEnd] = useState('')
   const [error, setError] = useState('')
 
-  async function load() {
-    const { data, error } = await supabase
+  // Fetch only returns data; apply puts it in state
+  const fetchData = useCallback(() => supabase
       .from('sponsors')
       .select(`
         id, name, support_type, cash_value, product_value, contract_end,
         deliverables ( id, type, due_date, status, notes )
       `)
       .order('name')
-      .order('due_date', { referencedTable: 'deliverables', nullsFirst: false })
+      .order('due_date', { referencedTable: 'deliverables', nullsFirst: false }), [])
+  const apply = useCallback(({ data, error }: Awaited<ReturnType<typeof fetchData>>) => {
     if (error) setError(error.message)
     else setSponsors(data)
-  }
+  }, [])
+  const load = () => fetchData().then(apply)
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    fetchData().then(apply)
+  }, [fetchData, apply])
 
   async function addSponsor(e: React.FormEvent) {
     e.preventDefault()

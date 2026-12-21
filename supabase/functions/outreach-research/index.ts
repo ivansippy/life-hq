@@ -109,9 +109,11 @@ async function research(system: string, prompt: string) {
       continue
     }
 
-    return msg.content
-      .filter((b: any) => b.type === 'text')
-      .map((b: any) => b.text + (b.citations?.length ? ` [sources: ${b.citations.map((c: any) => c.url).join(' ')}]` : ''))
+    // Text blocks, with web search citations appended so the drafting step can cite sources
+    type Block = { type: string; text?: string; citations?: { url: string }[] | null }
+    return (msg.content as Block[])
+      .filter((b) => b.type === 'text')
+      .map((b) => b.text + (b.citations?.length ? ` [sources: ${b.citations.map((c) => c.url).join(' ')}]` : ''))
       .join('')
   }
   throw new Error('Research did not finish')

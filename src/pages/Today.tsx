@@ -30,17 +30,20 @@ export default function Today() {
   const [title, setTitle] = useState('')
   const [area, setArea] = useState<'racing' | 'work'>('work')
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('tasks')
-      .select('id, title, area, done, est_minutes, at_risk')
-      .eq('scheduled_for', today)
-      .order('created_at')
+  // Fetch only returns data; apply puts it in state
+  const fetchData = useCallback(
+    () => supabase.from('tasks').select('id, title, area, done, est_minutes, at_risk').eq('scheduled_for', today).order('created_at'),
+    [today],
+  )
+  const apply = useCallback(({ data, error }: Awaited<ReturnType<typeof fetchData>>) => {
     if (error) console.error(error)
     else setTasks(data)
-  }, [today])
+  }, [])
+  const load = () => fetchData().then(apply)
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    fetchData().then(apply)
+  }, [fetchData, apply])
 
   async function add(e: React.FormEvent) {
     e.preventDefault()

@@ -1,3 +1,20 @@
+
+/** The intervals.icu event fields we read (calendar workouts and races) */
+export type IcuEvent = {
+  category: string
+  name?: string
+  description?: string | null
+  icu_training_load?: number | null
+  moving_time?: number | null
+}
+
+/** The intervals.icu wellness fields we read */
+export type IcuWellness = {
+  ctl?: number | null
+  atl?: number | null
+  sportInfo?: { type: string; eftp?: number | null }[]
+}
+
 export type TrainingDay = { load: number; race: boolean }
 
 /** Planned training per day from intervals.icu. Returns an empty map on any failure. */
@@ -38,18 +55,18 @@ export async function trainingSnapshot(date: string) {
       fetch(`${base}/events?oldest=${date}&newest=${date}`, { headers }),
       fetch(`${base}/wellness/${date}`, { headers }),
     ])
-    const events = ev.ok ? await ev.json() : []
-    const w = wl.ok ? await wl.json() : null
+    const events: IcuEvent[] = ev.ok ? await ev.json() : []
+    const w: IcuWellness | null = wl.ok ? await wl.json() : null
     return {
       workouts: events
-        .filter((e: any) => e.category === 'WORKOUT')
-        .map((e: any) => ({
+        .filter((e) => e.category === 'WORKOUT')
+        .map((e) => ({
           name: e.name,
           description: e.description ?? '',
           load: e.icu_training_load ?? null,
           minutes: e.moving_time ? Math.round(e.moving_time / 60) : null,
         })),
-      race: events.some((e: any) => String(e.category).startsWith('RACE')),
+      race: events.some((e) => String(e.category).startsWith('RACE')),
       fitness: w?.ctl != null ? Math.round(w.ctl) : null,
       fatigue: w?.atl != null ? Math.round(w.atl) : null,
       form: w?.ctl != null && w?.atl != null ? Math.round(w.ctl - w.atl) : null,

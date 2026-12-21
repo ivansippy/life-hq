@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
     next_trip: trip.data
       ? {
           ...trip.data,
-          spent: (trip.data.expenses ?? []).reduce((sum: number, x: any) => sum + Number(x.amount), 0),
+          spent: (trip.data.expenses ?? []).reduce((sum: number, x: { amount: number | string }) => sum + Number(x.amount), 0),
           expenses: undefined,
         }
       : null,

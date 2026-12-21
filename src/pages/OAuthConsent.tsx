@@ -18,10 +18,7 @@ export default function OAuthConsent() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!id) {
-      setError('Missing authorization_id')
-      return
-    }
+    if (!id) return // shown below without storing it in state
     supabase.auth.oauth.getAuthorizationDetails(id).then(({ data, error }) => {
       if (error) return setError(error.message)
       // Already approved before: Supabase hands back a redirect instead of details
@@ -32,6 +29,8 @@ export default function OAuthConsent() {
       setDetails(data as Details)
     })
   }, [id])
+
+  const shownError = error || (id ? '' : 'Missing authorization_id')
 
   async function decide(approve: boolean) {
     if (!id) return
@@ -52,8 +51,8 @@ export default function OAuthConsent() {
     <main className="grid min-h-screen place-items-center p-6">
       <div className={cx(surface, 'w-full max-w-sm space-y-5 p-6')}>
         <h1 className="text-xl font-semibold tracking-tight">Connect to Life HQ</h1>
-        {error && <ErrorText>{error}</ErrorText>}
-        {!details && !error && <Muted>Loading…</Muted>}
+        {shownError && <ErrorText>{shownError}</ErrorText>}
+        {!details && !shownError && <Muted>Loading…</Muted>}
         {details && (
           <>
             <p className="text-sm leading-relaxed text-zinc-300">

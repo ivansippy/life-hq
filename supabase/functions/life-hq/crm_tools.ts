@@ -23,7 +23,9 @@ const monthBounds = (ym: string) => {
 const sum = (rows: { [k: string]: unknown }[], key: string) => rows.reduce((t, r) => t + Number(r[key] ?? 0), 0)
 const round = (n: number) => Math.round(n * 100) / 100
 
+// Rows from untyped Supabase queries. Generated database types (backlog) will replace this.
 // deno-lint-ignore no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any
 
 export function registerCrmTools(server: McpServer, supabase: SupabaseClient) {

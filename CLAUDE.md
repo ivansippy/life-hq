@@ -203,7 +203,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 
 1. **Put the schema under version control.** `npx supabase db pull` to create a baseline migration from the live DB, commit it, and use migrations for all future schema changes (start with the `learnings` table). Confirm with Ivan before running anything that writes to the live DB.
 2. **Build the "not built yet" list above**, via migrations.
-3. **Lint clean.** `set-state-in-effect` in the pages' data loading, `any` in Edge Functions.
+3. ~~**Lint clean.**~~ Done 2026-12-21: `npx eslint .` reports nothing. Pages load data as `fetchData().then(apply)` (fetch returns data, apply sets state) to satisfy `set-state-in-effect`; keep that pattern. The one remaining `any` is the `Row` type in `life-hq/crm_tools.ts`, to go with generated types (item 4).
 4. **Generated types.** `npx supabase gen types typescript --project-id wbxcrfdrslbpvufpzzvf > src/lib/database.types.ts`, type the Supabase client, and remove `as unknown as` casts.
 5. **Small cleanups:** add the time chips to ProjectCard completions too. (Monthly target now comes from `settings.monthly_target`, editable in Settings.)
 6. **Tests for the pure scheduler.** `deno test` for `_shared/scheduler.ts` (EDF ordering, big-task rule, at-risk flagging, weekend capacity).

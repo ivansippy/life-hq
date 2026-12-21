@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { useToday } from '../lib/useToday'
 import { supabase } from '../lib/supabase'
@@ -46,7 +46,8 @@ export default function Money() {
   const today = useToday()
   const { start, end, name } = monthRange(today)
 
-  async function load() {
+  // Fetch only returns data; apply puts it in state. Keeps the effect free of direct setState calls.
+  const fetchData = useCallback(async () => {
     const [inc, exp, cl] = await Promise.all([
       supabase.from('income').select('id, source_type, memo, amount, received_on, account')
         .gte('received_on', start).lt('received_on', end),
@@ -54,11 +55,8 @@ export default function Money() {
         .gte('spent_on', start).lt('spent_on', end),
       supabase.from('clients').select('id, name').neq('status', 'past').order('name'),
     ])
-    if (!cl.error) setClients(cl.data)
-    if (inc.error || exp.error) {
-      setError((inc.error ?? exp.error)!.message)
-      return
-    }
+    const clients = cl.error ? null : cl.data
+    if (inc.error || exp.error) return { clients, error: (inc.error ?? exp.error)!.message }
     const all: Entry[] = [
       ...inc.data.map((r) => ({
         id: r.id, kind: 'income' as const, label: r.source_type,
@@ -70,11 +68,22 @@ export default function Money() {
       })),
     ]
     all.sort((a, b) => b.date.localeCompare(a.date))
-    setEntries(all)
-    setVersion((v) => v + 1)
-  }
+    return { clients, entries: all }
+  }, [start, end])
 
-  useEffect(() => { load() }, [])
+  const apply = useCallback((r: Awaited<ReturnType<typeof fetchData>>) => {
+    if (r.clients) setClients(r.clients)
+    if ('error' in r) return setError(r.error ?? 'Load failed')
+    setEntries(r.entries)
+    setVersion((v) => v + 1)
+  }, [])
+
+  const load = () => fetchData().then(apply)
+
+  // Reloads when the month changes too (start/end come from today)
+  useEffect(() => {
+    fetchData().then(apply)
+  }, [fetchData, apply])
   useEffect(() => { loadMonthlyTarget().then(setTarget) }, [])
 
   function pickLabel(k: Kind, l: string) {

@@ -59,8 +59,10 @@ Deno.serve(async (req) => {
     learningsFor(supabase, user.id, ['planning']),
   ])
   const s = settingsRes.data
-  const history = (historyRes.data ?? [])
-    .map((t: any) => `- ${t.projects?.name ?? 'Project'}: ${t.title} (${t.est_minutes ?? '?'} min)`)
+  // A task's project embeds as one object; supabase-js types it as a list without generated types
+  type HistoryRow = { title: string; est_minutes: number | null; projects: { name: string } | null }
+  const history = ((historyRes.data ?? []) as unknown as HistoryRow[])
+    .map((t) => `- ${t.projects?.name ?? 'Project'}: ${t.title} (${t.est_minutes ?? '?'} min)`)
     .join('\n')
 
   const system = `You are the project planner inside Ivan's personal app. Break freelance projects into concrete, schedulable tasks.

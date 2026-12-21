@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { localDate } from '../lib/format'
 import { cx, surface } from '../lib/styles'
@@ -15,20 +15,24 @@ export default function Trips() {
   const [budget, setBudget] = useState('')
   const [error, setError] = useState('')
 
-  async function load() {
-    const { data, error } = await supabase
+  // Fetch only returns data; apply puts it in state
+  const fetchData = useCallback(() => supabase
       .from('trips')
       .select(`
         id, name, destination, start_date, end_date, budget, notes,
         expenses ( id, memo, category, amount, spent_on )
       `)
       .order('start_date')
-      .order('spent_on', { referencedTable: 'expenses' })
+      .order('spent_on', { referencedTable: 'expenses' }), [])
+  const apply = useCallback(({ data, error }: Awaited<ReturnType<typeof fetchData>>) => {
     if (error) setError(error.message)
     else setTrips(data)
-  }
+  }, [])
+  const load = () => fetchData().then(apply)
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    fetchData().then(apply)
+  }, [fetchData, apply])
 
   async function addTrip(e: React.FormEvent) {
     e.preventDefault()
