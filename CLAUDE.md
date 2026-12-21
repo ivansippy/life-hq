@@ -58,7 +58,7 @@ src/
     useToday.ts            live local date hook (visibilitychange + 60s tick)
   pages/
     Today.tsx              brief, workout, money, next trip, deliverables, Plan my week, tasks
-    Work.tsx               business hub: CRM stats (MRR, open pipeline, won this month, target), tabs via ?tab=: Projects, Clients, Pipeline
+    Work.tsx               business hub: CRM stats (MRR, open pipeline, won this month, target), tabs via ?tab=: Projects, Clients, Pipeline, Invoices
     ClientDetail.tsx       /clients/:id: contact, lifetime revenue, projects, timeline (+ source lead)
     Outreach.tsx           lead pipeline by track (client / job / sponsor)
     Money.tsx              month income/expenses vs target
@@ -103,12 +103,13 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | Table | Purpose / key columns |
 |---|---|
 | `settings` | one row per user: `about_me`, `weekday_minutes` (240), `weekend_minutes` (120), `monthly_target` (4000), `client_icp`, `job_icp`, `sponsor_icp` |
-| `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
+| `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `invoice_id` / `deal_id` (chase tasks from crm_daily, cascade; closed by the invoice/deal triggers), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
 | `clients` | `name`, `status` (prospect/active/past), `contact_name`, `email`, `phone`, `industry`, `source_lead_id` (unique, set null), `notes`, `updated_at`. Convert a lead with `rpc('convert_lead_to_client')` (security invoker, idempotent, marks the lead won, links by name if a client already exists). |
 | `interactions` | client timeline: exactly one of `client_id` / `lead_id` (cascade), `type` (email/call/meeting/note), `date`, `summary`. A client page shows its own entries plus its source lead's. |
 | `services` | catalog: `name`, `kind` (one_time/recurring/hourly), `price`, `price_is_from` ("$1,500+"), `follow_on_service_id` (retainer offered when a project for this service is done), `active`, `sort`. Seeded in the phase 2 migration. |
 | `deals` | `client_id` and/or `lead_id` (at least one; converting the lead fills client_id), `service_id`, `project_id`, `value`, `stage` (snapshot_sent/call/proposal/won/lost), `expected_close`, `closed_on` (trigger `deal_stage_dates` stamps the Denver date on won/lost, clears it if reopened). |
 | `retainers` | `client_id` (cascade), `service_id`, `monthly_amount`, `start_date`, `status` (active/paused/cancelled), `next_bill_date`. MRR = sum of active `monthly_amount`. |
+| `invoices` | `number` (WD-0001, set by trigger `invoice_before`), `client_id` (cascade), `project_id` / `retainer_id` (set null), `amount`, `issued_on`, `due_date`, `status` (draft/sent/paid/overdue; a sent invoice past due flips to overdue in the trigger and in crm_daily), `sent_on`, `paid_on`, `account`, `income_id`, `memo`. Trigger `invoice_paid`: paid inserts one client income row and stores its id; leaving paid deletes that row; edits to a paid invoice update it. Nothing emails clients: "Open in email" is a mailto draft. |
 | `projects` | `service_id` (set null), `client_id` (nullable, set null: deleting a client keeps its projects), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
 | `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end` |
 | `deliverables` | `sponsor_id` (cascade), `type` (post/story/video/appearance/report), `due_date`, `status` (todo/drafted/done), `notes` |
@@ -158,6 +159,7 @@ The CLI asks for confirmation before deploying to production; in agent runs, ask
 | `outreach-client` | `0 11 * * 1,4` | outreach-research `{track:"client"}` |
 | `outreach-job` | `5 11 * * 1,4` | outreach-research `{track:"job"}` |
 | `outreach-sponsor` | `10 11 * * 1,4` | outreach-research `{track:"sponsor"}` |
+| `crm-daily` | `20 11 * * *` | SQL `public.crm_daily()` (security definer, not callable by users): retainer draft invoices (due +14 days, next_bill_date +1 month), sent past due → overdue, 15 min chase tasks for overdue invoices and open deals past expected close. Runs before morning-plan so the tasks get scheduled. |
 | `morning-plan` | `30 11 * * *` | plan-schedule |
 | `morning-brief` | `40 11 * * *` | daily-brief |
 | `weekly-review` | `0 3 * * 1` | weekly-review (Sunday 8pm Denver). **Planned: job, function and code don't exist yet.** |

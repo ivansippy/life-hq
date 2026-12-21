@@ -6,14 +6,16 @@ import ProjectCard, { type Project } from '../components/ProjectCard'
 import ClientsList from '../components/ClientsList'
 import Pipeline, { ServiceSelect } from '../components/Pipeline'
 import CrmStats from '../components/CrmStats'
+import Invoices from '../components/Invoices'
 import { loadServices, type Service } from '../lib/crm'
 import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, Segmented, Select } from '../components/ui'
 
-// Work holds everything for the business. Phase 3 adds Invoices.
+// Work holds everything for the business
 const TABS = [
   { value: 'projects', label: 'Projects' },
   { value: 'clients', label: 'Clients' },
   { value: 'pipeline', label: 'Pipeline' },
+  { value: 'invoices', label: 'Invoices' },
 ] as const
 type Tab = (typeof TABS)[number]['value']
 
@@ -30,7 +32,15 @@ export default function Work() {
       <PageHeader title="Work" />
       <CrmStats version={version} />
       <Segmented options={TABS} value={tab} onChange={(t) => setParams(t === 'projects' ? {} : { tab: t }, { replace: true })} />
-      {tab === 'clients' ? <ClientsList /> : tab === 'pipeline' ? <Pipeline onChange={bump} /> : <Projects onChange={bump} />}
+      {tab === 'clients' ? (
+        <ClientsList />
+      ) : tab === 'pipeline' ? (
+        <Pipeline onChange={bump} />
+      ) : tab === 'invoices' ? (
+        <Invoices onChange={bump} />
+      ) : (
+        <Projects onChange={bump} />
+      )}
     </div>
   )
 }

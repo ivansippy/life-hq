@@ -7,6 +7,7 @@ import WorkoutCard from '../components/WorkoutCard'
 import MoneyCard from '../components/MoneyCard'
 import NextTripCard from '../components/NextTripCard'
 import DeliverablesCard from '../components/DeliverablesCard'
+import InvoicesCard from '../components/InvoicesCard'
 import PlanButton from '../components/PlanButton'
 import BriefCard from '../components/BriefCard'
 import InboxCard from '../components/InboxCard'
@@ -70,6 +71,7 @@ export default function Today() {
       </div>
 
       <DeliverablesCard today={today} />
+      <InvoicesCard today={today} />
 
       <section className="space-y-3 pt-4">
         <SectionTitle aside={plannedMin > 0 && <span className="text-sm text-zinc-500">{hours(plannedMin)} of work left</span>}>

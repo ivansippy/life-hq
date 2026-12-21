@@ -140,3 +140,40 @@ export async function loadPipelineSummary(start: string, end: string): Promise<P
     target,
   }
 }
+
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue'
+
+export type Invoice = {
+  id: string
+  number: string
+  client_id: string
+  project_id: string | null
+  retainer_id: string | null
+  amount: number
+  issued_on: string
+  due_date: string
+  status: InvoiceStatus
+  sent_on: string | null
+  paid_on: string | null
+  account: 'racing' | 'personal'
+  memo: string | null
+  clients: { name: string; email: string | null } | null
+  projects: { name: string } | null
+}
+
+export const INVOICE_FIELDS =
+  'id, number, client_id, project_id, retainer_id, amount, issued_on, due_date, status, sent_on, paid_on, account, memo, clients ( name, email ), projects ( name )'
+
+export const INVOICE_STATUSES: { value: InvoiceStatus; label: string }[] = [
+  { value: 'overdue', label: 'Overdue' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'sent', label: 'Sent' },
+  { value: 'paid', label: 'Paid' },
+]
+export const INVOICE_LABEL = Object.fromEntries(INVOICE_STATUSES.map((s) => [s.value, s.label])) as Record<InvoiceStatus, string>
+export const INVOICE_TONE: Record<InvoiceStatus, Tone> = { draft: 'neutral', sent: 'blue', paid: 'green', overdue: 'red' }
+
+/** Default payment terms */
+export const NET_DAYS = 14
+
+export const toInvoice = (x: Invoice) => ({ ...x, amount: Number(x.amount) })

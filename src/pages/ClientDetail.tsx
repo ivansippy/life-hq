@@ -29,6 +29,7 @@ import {
   type Service,
 } from '../lib/crm'
 import { RetainerForm, RetainerList } from '../components/Pipeline'
+import Invoices from '../components/Invoices'
 import {
   Badge,
   Button,
@@ -239,6 +240,12 @@ export default function ClientDetail() {
             ))}
           </ul>
         )}
+      </section>
+
+      {/* Invoices */}
+      <section className="space-y-2">
+        <SectionTitle>Invoices</SectionTitle>
+        <Invoices clientId={client.id} onChange={reload} />
       </section>
 
       {/* Retainers */}
