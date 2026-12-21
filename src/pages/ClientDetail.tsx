@@ -59,7 +59,7 @@ export default function ClientDetail() {
       : supabase.from('interactions').select('*').eq('client_id', id)
 
     const [p, i, inc, lead] = await Promise.all([
-      supabase.from('projects').select('id, name, status, deadline, quoted_amount').eq('client_id', id).order('created_at', { ascending: false }),
+      supabase.from('projects').select('id, name, status, deadline, quoted_amount').eq('client_id', id).order('deadline', { ascending: false, nullsFirst: true }),
       timeline.order('date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('income').select('amount').eq('client_id', id),
       client.source_lead_id
