@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { addDays } from '../_shared/scheduler.ts'
+import { registerCrmTools } from './crm_tools.ts'
 
 const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
 const denverToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' })
@@ -566,4 +567,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       .select('gmail_thread_id'))
     return ok({ resolved: resolved?.length ?? 0, gmail_thread_ids: (resolved ?? []).map((r) => r.gmail_thread_id) })
   })
+
+  // ───────── CRM (Waterfall Digital) ─────────
+  registerCrmTools(server, supabase)
 }

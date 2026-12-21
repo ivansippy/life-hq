@@ -91,7 +91,7 @@ supabase/
     plan-schedule/         places open estimated tasks on days (app + cron)
     daily-brief/           Claude morning brief, saved to `briefs` (app + cron)
     outreach-research/     web search research → drafted leads per track (app + cron)
-    life-hq/               remote MCP server for Claude (OAuth), tools in tools.ts
+    life-hq/               remote MCP server for Claude (OAuth), tools in tools.ts + crm_tools.ts
 ```
 
 ---
@@ -166,7 +166,7 @@ The CLI asks for confirmation before deploying to production; in agent runs, ask
 
 Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role key, which **bypasses RLS**, so every query on that path must filter `.eq('user_id', userId)`.
 
-**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `set_account_balance`, `replan_schedule`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`. No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
+**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `set_account_balance`, `replan_schedule`, `get_day_hours`, `set_day_hours`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`, and the CRM tools in `crm_tools.ts`: `list_clients`, `get_client`, `log_interaction`, `convert_lead_to_client`, `list_deals`, `create_deal`, `update_deal`, `list_retainers`, `get_pipeline_summary`, `list_invoices`, `create_invoice` (draft only), `mark_invoice_paid` (income via trigger). No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
 
 ---
 
