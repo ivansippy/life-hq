@@ -13,6 +13,7 @@ import Work from './pages/Work'
 import OAuthConsent from './pages/OAuthConsent'
 import Outreach from './pages/Outreach'
 import Calendar from './pages/Calendar'
+import ClientDetail from './pages/ClientDetail'
 
 
 
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="trips" element={<Trips />} />
           <Route path="settings" element={<Settings />} />
           <Route path="work" element={<Work />} />
+          <Route path="clients/:id" element={<ClientDetail />} />
           <Route path="outreach" element={<Outreach />} />
         </Route>
       </Routes>

@@ -57,7 +57,8 @@ src/
     useToday.ts            live local date hook (visibilitychange + 60s tick)
   pages/
     Today.tsx              brief, workout, money, next trip, deliverables, Plan my week, tasks
-    Work.tsx               clients → projects → estimated tasks
+    Work.tsx               business hub, tabs via ?tab=: Projects (projects → estimated tasks), Clients
+    ClientDetail.tsx       /clients/:id: contact, lifetime revenue, projects, timeline (+ source lead)
     Outreach.tsx           lead pipeline by track (client / job / sponsor)
     Money.tsx              month income/expenses vs target
     Sponsors.tsx           sponsors + deliverables
@@ -102,8 +103,9 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 |---|---|
 | `settings` | one row per user: `about_me`, `weekday_minutes` (240), `weekend_minutes` (120), `monthly_target` (4000), `client_icp`, `job_icp`, `sponsor_icp` |
 | `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
-| `clients` | `name`, `status` (lead/active/past), `email` |
-| `projects` | `client_id` (cascade), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
+| `clients` | `name`, `status` (prospect/active/past), `contact_name`, `email`, `phone`, `industry`, `source_lead_id` (unique, set null), `notes`, `updated_at`. Convert a lead with `rpc('convert_lead_to_client')` (security invoker, idempotent, marks the lead won, links by name if a client already exists). |
+| `interactions` | client timeline: exactly one of `client_id` / `lead_id` (cascade), `type` (email/call/meeting/note), `date`, `summary`. A client page shows its own entries plus its source lead's. |
+| `projects` | `client_id` (nullable, set null: deleting a client keeps its projects), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
 | `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end` |
 | `deliverables` | `sponsor_id` (cascade), `type` (post/story/video/appearance/report), `due_date`, `status` (todo/drafted/done), `notes` |
 | `posts` | `deliverable_id` (set null), `platform`, `caption`, `scheduled_at`, `status` |

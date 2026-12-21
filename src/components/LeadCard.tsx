@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { ChevronDown, ExternalLink } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { addDays, shortDate } from '../lib/dates'
 import { useToday } from '../lib/useToday'
 import { buttonClass, cx, surface, type Tone } from '../lib/styles'
-import { Badge, Button, Input, Textarea } from './ui'
+import { Badge, Button, ErrorText, Field, Input, Textarea } from './ui'
 
 export type Lead = {
   id: string
@@ -48,6 +49,7 @@ export default function LeadCard({ lead, onChange }: { lead: Lead; onChange: () 
   const [body, setBody] = useState(lead.draft_body ?? '')
   const [open, setOpen] = useState(lead.status === 'drafted' || lead.status === 'new')
   const [msg, setMsg] = useState('')
+  const [converting, setConverting] = useState(false)
 
   // "Dirty" = edited but not saved yet
   const dirty = subject !== (lead.draft_subject ?? '') || body !== (lead.draft_body ?? '')
@@ -80,9 +82,8 @@ export default function LeadCard({ lead, onChange }: { lead: Lead; onChange: () 
     })
 
   async function won() {
-    if (lead.track === 'client' && confirm(`Add ${lead.name} as a client?`)) {
-      await supabase.from('clients').insert({ name: lead.name, email: lead.contact_email, status: 'active' })
-    }
+    // Client leads get the convert form, which links the new client back to this lead
+    if (lead.track === 'client') return setConverting(true)
     if (lead.track === 'sponsor' && confirm(`Add ${lead.name} as a sponsor?`)) {
       await supabase.from('sponsors').insert({ name: lead.name, support_type: 'product' })
     }
@@ -161,19 +162,79 @@ export default function LeadCard({ lead, onChange }: { lead: Lead; onChange: () 
                 <Button size="sm" variant="ghost" onClick={() => update({ status: 'passed', follow_up_on: null })}>Pass</Button>
               </>
             )}
-            {lead.status === 'replied' && (
+            {lead.status === 'replied' && !converting && (
               <>
                 <Button size="sm" variant="primary" onClick={won}>Won</Button>
                 <Button size="sm" variant="ghost" onClick={() => update({ status: 'passed' })}>Didn't work out</Button>
               </>
+            )}
+            {lead.status === 'won' && lead.track === 'client' && (
+              <Button size="sm" onClick={() => setConverting(true)}>Open client</Button>
             )}
             {(lead.status === 'won' || lead.status === 'passed') && (
               <Button size="sm" variant="ghost" onClick={() => update({ status: 'drafted' })}>Reopen</Button>
             )}
             {msg && <span className="text-xs text-zinc-400">{msg}</span>}
           </div>
+          {converting && <ConvertForm lead={lead} onCancel={() => setConverting(false)} />}
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * Turn a won client lead into a client. The database function does it in one step:
+ * creates the client (or links one with the same name), copies the contact details,
+ * keeps the link to this lead, and marks the lead won. Running it again just opens the client.
+ */
+function ConvertForm({ lead, onCancel }: { lead: Lead; onCancel: () => void }) {
+  const navigate = useNavigate()
+  const [name, setName] = useState(lead.name)
+  const [contact, setContact] = useState(lead.contact_name ?? '')
+  const [email, setEmail] = useState(lead.contact_email ?? '')
+  const [phone, setPhone] = useState('')
+  const [industry, setIndustry] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const already = lead.status === 'won'
+
+  async function convert(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    const { data, error } = await supabase.rpc('convert_lead_to_client', {
+      p_lead_id: lead.id,
+      p_name: name,
+      p_contact_name: contact,
+      p_email: email,
+      p_phone: phone,
+      p_industry: industry,
+    })
+    setBusy(false)
+    if (error || !data) return setError(error?.message ?? 'Conversion failed')
+    navigate(`/clients/${data}`)
+  }
+
+  return (
+    <form onSubmit={convert} className="space-y-3 rounded-xl border border-white/[0.06] p-3">
+      <p className="text-sm text-zinc-300">
+        {already ? 'Open the client made from this lead.' : 'Add as a client. The lead stays linked, so its history shows on the client page.'}
+      </p>
+      {!already && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Field label="Business name"><Input value={name} onChange={(e) => setName(e.target.value)} className="w-full" /></Field>
+          <Field label="Industry"><Input value={industry} onChange={(e) => setIndustry(e.target.value)} className="w-full" /></Field>
+          <Field label="Contact name"><Input value={contact} onChange={(e) => setContact(e.target.value)} className="w-full" /></Field>
+          <Field label="Phone"><Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full" /></Field>
+          <Field label="Email" className="sm:col-span-2"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full" /></Field>
+        </div>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="flex gap-2">
+        <Button size="sm" variant="primary" disabled={busy || !name.trim()}>{already ? 'Open client' : 'Convert to client'}</Button>
+        <Button size="sm" type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Link to="/work?tab=clients" className="ml-auto self-center text-xs text-zinc-500 hover:text-zinc-200">All clients</Link>
+      </div>
+    </form>
   )
 }

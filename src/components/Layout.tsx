@@ -16,6 +16,8 @@ const links = [
 
 export default function Layout() {
   const { pathname } = useLocation()
+  // A client page belongs to Work, so keep that tab lit there
+  const lit = (to: string, isActive: boolean) => isActive || (to === '/work' && pathname.startsWith('/clients/'))
 
   return (
     <div className="min-h-screen">
@@ -33,7 +35,7 @@ export default function Layout() {
                 className={({ isActive }) =>
                   cx(
                     'rounded-md px-2.5 py-1.5 text-sm transition-colors',
-                    isActive ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
+                    lit(l.to, isActive) ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
                   )
                 }
               >
@@ -75,7 +77,7 @@ export default function Layout() {
             className={({ isActive }) =>
               cx(
                 'flex flex-col items-center gap-1 pt-2.5 pb-2 text-[10px] transition-colors',
-                isActive ? 'text-zinc-50' : 'text-zinc-500',
+                lit(l.to, isActive) ? 'text-zinc-50' : 'text-zinc-500',
               )
             }
           >

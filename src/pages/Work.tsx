@@ -1,14 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { cx, surface } from '../lib/styles'
 import ProjectCard, { type Project } from '../components/ProjectCard'
-import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, Select } from '../components/ui'
+import ClientsList from '../components/ClientsList'
+import { AddButton, Button, ErrorText, Field, Input, Muted, PageHeader, Segmented, Select } from '../components/ui'
+
+// Work holds everything for the business. Phase 2 adds Pipeline, phase 3 Invoices.
+const TABS = [
+  { value: 'projects', label: 'Projects' },
+  { value: 'clients', label: 'Clients' },
+] as const
+type Tab = (typeof TABS)[number]['value']
+
+export default function Work() {
+  // The tab lives in the address (?tab=clients) so links and the back button land on it
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'clients' ? 'clients' : 'projects'
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Work" />
+      <Segmented options={TABS} value={tab} onChange={(t) => setParams(t === 'projects' ? {} : { tab: t }, { replace: true })} />
+      {tab === 'clients' ? <ClientsList /> : <Projects />}
+    </div>
+  )
+}
 
 type Client = { id: string; name: string }
 
 const NEW = '__new'
 
-export default function Work() {
+function Projects() {
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [showForm, setShowForm] = useState(false)
@@ -19,7 +42,8 @@ export default function Work() {
   const [quoted, setQuoted] = useState('')
   const [error, setError] = useState('')
 
-  const load = useCallback(async () => {
+  // Fetch and apply are split so the effect only sets state in a callback
+  const fetchData = useCallback(async () => {
     const [p, c] = await Promise.all([
       supabase
         .from('projects')
@@ -33,13 +57,22 @@ export default function Work() {
         .order('created_at', { referencedTable: 'tasks' }),
       supabase.from('clients').select('id, name').order('name'),
     ])
-    if (p.error || c.error) return setError((p.error ?? c.error)!.message)
-    setProjects(p.data as unknown as Project[])
-    setClients(c.data)
-    if (c.data.length > 0) setClientId((prev) => (prev === NEW ? c.data[0].id : prev))
+    if (p.error || c.error) return { error: (p.error ?? c.error)!.message }
+    return { projects: p.data as unknown as Project[], clients: c.data as Client[] }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  const apply = useCallback((r: Awaited<ReturnType<typeof fetchData>>) => {
+    if ('error' in r) return setError(r.error ?? 'Load failed')
+    setProjects(r.projects)
+    setClients(r.clients)
+    if (r.clients.length > 0) setClientId((prev) => (prev === NEW ? r.clients[0].id : prev))
+  }, [])
+
+  const load = () => fetchData().then(apply)
+
+  useEffect(() => {
+    fetchData().then(apply)
+  }, [fetchData, apply])
 
   async function addProject(e: React.FormEvent) {
     e.preventDefault()
@@ -78,10 +111,9 @@ export default function Work() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Work"
-        subtitle={`${projects.length} active project${projects.length === 1 ? '' : 's'}, ${+(totalMin / 60).toFixed(1)}h queued`}
-      />
+      <p className="px-1 text-sm text-zinc-500">
+        {projects.length} active project{projects.length === 1 ? '' : 's'}, {+(totalMin / 60).toFixed(1)}h queued
+      </p>
 
       {showForm ? (
         <form onSubmit={addProject} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>

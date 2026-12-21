@@ -38,18 +38,22 @@ export default function Money() {
   // Account follows the category until you pick one yourself
   const [account, setAccount] = useState<Account>('personal')
   const [accountPicked, setAccountPicked] = useState(false)
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([])
+  const [clientId, setClientId] = useState('')
   const [version, setVersion] = useState(0) // bumps after every change so balances reload
   const [error, setError] = useState('')
   const today = useToday()
   const { start, end, name } = monthRange(today)
 
   async function load() {
-    const [inc, exp] = await Promise.all([
+    const [inc, exp, cl] = await Promise.all([
       supabase.from('income').select('id, source_type, memo, amount, received_on, account')
         .gte('received_on', start).lt('received_on', end),
       supabase.from('expenses').select('id, category, memo, amount, spent_on, account')
         .gte('spent_on', start).lt('spent_on', end),
+      supabase.from('clients').select('id, name').neq('status', 'past').order('name'),
     ])
+    if (!cl.error) setClients(cl.data)
     if (inc.error || exp.error) {
       setError((inc.error ?? exp.error)!.message)
       return
@@ -93,6 +97,8 @@ export default function Money() {
       kind === 'income'
         ? await supabase.from('income').insert({
             source_type: label, memo: memo || null, amount: n, received_on: date, account,
+            // Tagging the client makes it count toward their lifetime revenue
+            client_id: label === 'client' && clientId ? clientId : null,
           })
         : await supabase.from('expenses').insert({
             category: label, memo: memo || label, amount: n, spent_on: date, account,
@@ -163,6 +169,12 @@ export default function Money() {
           </Select>
           <Input placeholder="Note (optional)" value={memo} onChange={(e) => setMemo(e.target.value)} aria-label="Note" />
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" />
+          {kind === 'income' && label === 'client' && (
+            <Select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Client" className="col-span-2">
+              <option value="">Which client? (optional)</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm text-zinc-400">{kind === 'income' ? 'Into' : 'Paid from'}</span>
