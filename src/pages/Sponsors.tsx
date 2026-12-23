@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { useToday } from '../lib/useToday'
+import ContentPlanner from '../components/ContentPlanner'
 import { supabase } from '../lib/supabase'
 import { cx, surface } from '../lib/styles'
 import SponsorCard, { type Sponsor } from '../components/SponsorCard'
@@ -10,7 +13,26 @@ const SUPPORT = [
   { value: 'both', label: 'Both' },
 ] as const
 
+const TABS = [
+  { value: 'sponsors', label: 'Sponsors' },
+  { value: 'content', label: 'Content' },
+] as const
+
 export default function Sponsors() {
+  // The tab lives in the address (?tab=content) so the Film today card can link straight to it
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'content' ? 'content' : 'sponsors'
+  const today = useToday()
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Sponsors" />
+      <Segmented options={TABS} value={tab} onChange={(t) => setParams(t === 'sponsors' ? {} : { tab: t }, { replace: true })} />
+      {tab === 'content' ? <ContentPlanner today={today} /> : <SponsorList />}
+    </div>
+  )
+}
+
+function SponsorList() {
   const [sponsors, setSponsors] = useState<Sponsor[]>([])
   const [showForm, setShowForm] = useState(false)
   const [name, setName] = useState('')
@@ -60,10 +82,7 @@ export default function Sponsors() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Sponsors"
-        subtitle={`${open} open deliverable${open === 1 ? '' : 's'}`}
-      />
+      <Muted>{`${open} open deliverable${open === 1 ? '' : 's'}`}</Muted>
 
       {showForm ? (
         <form onSubmit={addSponsor} className={cx(surface, 'space-y-4 p-4 sm:p-5')}>

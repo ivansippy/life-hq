@@ -6,6 +6,7 @@ import { useToday } from '../lib/useToday'
 import { addDays, dayMonth, shortDate } from '../lib/dates'
 import { cx, label, surface } from '../lib/styles'
 import { planOutreach } from '../lib/outreachPlan'
+import type { Shot } from '../lib/content'
 import { FOLLOW_UP_DAYS, type Lead } from '../components/LeadCard'
 import PlanButton from '../components/PlanButton'
 import { AddTaskForm, DayHoursForm, TaskEditForm } from '../components/CalendarForms'
@@ -27,6 +28,9 @@ type Task = {
 }
 
 type CalLead = Lead & { created_at: string }
+type CalShot = Pick<Shot, 'id' | 'description' | 'scheduled_for' | 'status' | 'post_id'> & {
+  posts: { title: string | null; hold_reason: string | null } | null
+}
 type DayHours = { date: string; minutes: number; note: string | null }
 type Defaults = { weekday_minutes: number; weekend_minutes: number }
 /** Which inline form is open, if any */
@@ -36,6 +40,7 @@ type OpenForm = { kind: 'hours' | 'add'; date: string } | null
 type Item =
   | { kind: 'task'; key: string; date: string | null; area: Area; done: boolean; task: Task }
   | { kind: 'send' | 'follow'; key: string; date: string; area: Area; done: boolean; lead: CalLead }
+  | { kind: 'shot'; key: string; date: string; area: Area; done: boolean; shot: CalShot }
 
 const FILTERS = [
   { value: 'all', label: 'All' },
@@ -77,6 +82,7 @@ export default function Calendar() {
   const [filter, setFilter] = useState<'all' | Area>('all')
   const [tasks, setTasks] = useState<Task[]>([])
   const [leads, setLeads] = useState<CalLead[]>([])
+  const [shots, setShots] = useState<CalShot[]>([])
   const [dayHours, setDayHours] = useState<Map<string, DayHours>>(new Map())
   const [defaults, setDefaults] = useState<Defaults>({ weekday_minutes: 240, weekend_minutes: 120 })
   const [openForm, setOpenForm] = useState<OpenForm>(null)
@@ -94,20 +100,24 @@ export default function Calendar() {
 
   // Fetching and saving into state are split so the effect only sets state in a callback
   const fetchData = useCallback(async () => {
-    const [scheduled, unscheduled, leadRes, hoursRes, settingsRes] = await Promise.all([
+    const [scheduled, unscheduled, leadRes, hoursRes, settingsRes, shotRes] = await Promise.all([
       supabase.from('tasks').select(TASK_FIELDS).gte('scheduled_for', weekStart).lte('scheduled_for', weekEnd).order('created_at'),
       supabase.from('tasks').select(TASK_FIELDS).is('scheduled_for', null).eq('done', false).order('created_at'),
       supabase.from('leads').select('*').in('status', ['new', 'drafted', 'sent']),
       supabase.from('day_hours').select('date, minutes, note').gte('date', weekStart).lte('date', weekEnd),
       supabase.from('settings').select('weekday_minutes, weekend_minutes').single(),
+      supabase.from('shots').select('id, description, scheduled_for, status, post_id, posts ( title, hold_reason )')
+        .gte('scheduled_for', weekStart).lte('scheduled_for', weekEnd).neq('status', 'skipped').order('sort'),
     ])
-    const err = scheduled.error ?? unscheduled.error ?? leadRes.error ?? hoursRes.error ?? settingsRes.error
+    const err = scheduled.error ?? unscheduled.error ?? leadRes.error ?? hoursRes.error ?? settingsRes.error ?? shotRes.error
     if (err) return { error: err.message }
     return {
       tasks: [...(scheduled.data as unknown as Task[]), ...(unscheduled.data as unknown as Task[])],
       leads: leadRes.data as CalLead[],
       dayHours: new Map((hoursRes.data as DayHours[]).map((d) => [d.date, d])),
       defaults: settingsRes.data as Defaults,
+      // Shots for a post on hold aren't being filmed right now
+      shots: (shotRes.data as unknown as CalShot[]).filter((x) => !x.posts?.hold_reason),
     }
   }, [weekStart, weekEnd])
 
@@ -118,6 +128,7 @@ export default function Calendar() {
     setLeads(r.leads)
     setDayHours(r.dayHours)
     setDefaults(r.defaults)
+    setShots(r.shots)
   }, [])
   const load = () => fetchData().then(apply)
 
@@ -139,6 +150,7 @@ export default function Calendar() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'leads' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'day_hours' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shots' }, refresh)
       .subscribe()
     // Also reload when the app comes back to the front (phones pause connections in the background)
     const onVisible = () => document.visibilityState === 'visible' && refresh()
@@ -199,8 +211,13 @@ export default function Calendar() {
       list.push({ kind: 'follow', key: `fd-${before.id}`, date, area: leadArea(before), done: true, lead: before })
     }
 
+    // Shots are filming reminders, not work: they never count toward the day's hours
+    for (const sh of shots) {
+      list.push({ kind: 'shot', key: `sh-${sh.id}`, date: sh.scheduled_for!, area: 'racing', done: sh.status === 'captured', shot: sh })
+    }
+
     return list.filter((i) => filter === 'all' || i.area === filter)
-  }, [tasks, leads, sentNow, followedNow, today, filter])
+  }, [tasks, leads, shots, sentNow, followedNow, today, filter])
 
   async function updateLead(id: string, patch: Partial<Lead>) {
     const { error } = await supabase
@@ -217,6 +234,11 @@ export default function Calendar() {
       // Show the change right away, then save; reload either way so we match the database
       setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))
       const { error } = await supabase.from('tasks').update({ done: !t.done }).eq('id', t.id)
+      if (error) setError(error.message)
+    } else if (item.kind === 'shot') {
+      const sh = item.shot
+      setShots((xs) => xs.map((x) => (x.id === sh.id ? { ...x, status: item.done ? 'todo' : 'captured' } : x)))
+      const { error } = await supabase.from('shots').update({ status: item.done ? 'todo' : 'captured' }).eq('id', sh.id)
       if (error) setError(error.message)
     } else if (item.kind === 'send') {
       const l = item.lead
@@ -383,6 +405,10 @@ function ItemList({
                 <button onClick={() => onEdit(isEditing ? null : i.task.id)} className="min-w-0 flex-1 text-left">
                   <Text item={i} />
                 </button>
+              ) : i.kind === 'shot' ? (
+                <Link to="/sponsors?tab=content" className="min-w-0 flex-1">
+                  <Text item={i} />
+                </Link>
               ) : (
                 <Link to={`/outreach?track=${i.lead.track}`} className="min-w-0 flex-1">
                   <Text item={i} />
@@ -412,10 +438,12 @@ function Text({ item }: { item: Item }) {
 
 function title(i: Item) {
   if (i.kind === 'task') return i.task.title
+  if (i.kind === 'shot') return `Film: ${i.shot.description}`
   return i.kind === 'send' ? `Send to ${i.lead.name}` : `Follow up with ${i.lead.name}`
 }
 
 function meta(i: Item) {
+  if (i.kind === 'shot') return i.shot.post_id ? `Shot for ${i.shot.posts?.title ?? 'a post'}` : 'Everyday clip'
   if (i.kind !== 'task') return TRACK_LABEL[i.lead.track]
   const { projects: p, deliverables: d, area } = i.task
   if (d) return `${d.sponsors?.name ?? 'Sponsor'}, ${label(d.type).toLowerCase()}`

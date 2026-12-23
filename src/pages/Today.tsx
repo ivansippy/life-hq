@@ -11,6 +11,7 @@ import InvoicesCard from '../components/InvoicesCard'
 import PlanButton from '../components/PlanButton'
 import BriefCard from '../components/BriefCard'
 import InboxCard from '../components/InboxCard'
+import FilmTodayCard from '../components/FilmTodayCard'
 import { Badge, Button, Checkbox, Input, PageHeader, SectionTitle, Select } from '../components/ui'
 
 type Task = {
@@ -65,6 +66,7 @@ export default function Today() {
       <PageHeader title="Today" subtitle={longDate(today)} />
 
       <BriefCard today={today} />
+      <FilmTodayCard today={today} />
       <InboxCard today={today} />
       <WorkoutCard date={today} />
 

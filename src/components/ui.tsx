@@ -74,20 +74,33 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
   return <span className={badgeClass(tone)}>{children}</span>
 }
 
-/** Round checkbox with a check mark */
-export function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: () => void; label?: string }) {
+/** Round checkbox with a check mark. `large` is an easy one-handed tap target. */
+export function Checkbox({
+  checked,
+  onChange,
+  label,
+  large,
+}: {
+  checked: boolean
+  onChange: () => void
+  label?: string
+  large?: boolean
+}) {
   return (
-    <span className="relative grid size-5 shrink-0 place-items-center">
+    <span className={cx('relative grid shrink-0 place-items-center', large ? 'size-8' : 'size-5')}>
       <input
         type="checkbox"
         checked={checked}
         onChange={onChange}
         aria-label={label}
-        className="peer size-5 cursor-pointer appearance-none rounded-full border border-zinc-600 transition-colors checked:border-emerald-500 checked:bg-emerald-500 hover:border-zinc-400"
+        className={cx(
+          'peer cursor-pointer appearance-none rounded-full border border-zinc-600 transition-colors checked:border-emerald-500 checked:bg-emerald-500 hover:border-zinc-400',
+          large ? 'size-8 border-2' : 'size-5',
+        )}
       />
       <Check
         strokeWidth={3}
-        className="pointer-events-none absolute size-3 text-zinc-950 opacity-0 peer-checked:opacity-100"
+        className={cx('pointer-events-none absolute text-zinc-950 opacity-0 peer-checked:opacity-100', large ? 'size-4' : 'size-3')}
       />
     </span>
   )
