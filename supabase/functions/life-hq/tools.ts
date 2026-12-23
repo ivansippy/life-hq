@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { addDays } from '../_shared/scheduler.ts'
+import { registerContentTools } from './content_tools.ts'
 import { registerCrmTools } from './crm_tools.ts'
 
 const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
@@ -48,13 +49,13 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
 
   server.registerTool('get_today', {
     description:
-      'Snapshot of one day (default today, Denver time): scheduled tasks, at-risk tasks, sponsor deliverables due within 7 days, month income vs target, next trip, and the morning brief if one exists.',
+      'Snapshot of one day (default today, Denver time): scheduled tasks, at-risk tasks, sponsor deliverables due within 7 days, shots to film that day, posts going out that day, at-risk posts, month income vs target, next trip, and the morning brief if one exists.',
     inputSchema: z.object({ date: DateStr.optional() }),
     annotations: READ,
   }, async ({ date }) => {
     const day = date ?? denverToday()
     const { start, end } = monthBounds(day.slice(0, 7))
-    const [tasks, atRisk, deliverables, income, settings, trip, brief] = await Promise.all([
+    const [tasks, atRisk, deliverables, income, settings, trip, brief, shots, postsToday, riskyPosts] = await Promise.all([
       supabase.from('tasks').select('id, title, area, est_minutes, done, at_risk, due_date, projects ( name )').eq('scheduled_for', day),
       supabase.from('tasks').select('id, title, due_date, scheduled_for').eq('at_risk', true).eq('done', false),
       supabase.from('deliverables').select('id, type, due_date, status, notes, sponsors ( name )')
@@ -64,6 +65,13 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       supabase.from('trips').select('id, name, destination, start_date, end_date, budget')
         .gte('end_date', day).order('start_date').limit(1).maybeSingle(),
       supabase.from('briefs').select('content').eq('brief_date', day).maybeSingle(),
+      supabase.from('shots')
+        .select('id, description, tip, context, shoot_by, status, pinned, posts ( title, kind, hold_reason )')
+        .eq('scheduled_for', day).order('sort'),
+      supabase.from('posts').select('id, title, kind, status, caption, sponsors ( name )').eq('post_on', day)
+        .not('status', 'in', '(idea,skipped)'),
+      supabase.from('posts').select('id, title, kind, status, film_by, post_on').eq('at_risk', true)
+        .not('status', 'in', '(posted,skipped)'),
     ])
     return ok({
       date: day,
@@ -76,6 +84,11 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       },
       next_trip: maybe(trip),
       brief: maybe(brief)?.content ?? null,
+      // Shots of posts on hold are left out: those posts aren't being made right now
+      shots_to_film: (must(shots) as unknown as { posts: { hold_reason: string | null } | null }[])
+        .filter((x) => !x.posts?.hold_reason),
+      posts_today: must(postsToday),
+      at_risk_posts: must(riskyPosts),
     })
   })
 
@@ -447,7 +460,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       "Life HQ's shared memory: durable things learned about how Ivan works (estimates, voice, what works in outreach, scheduling patterns). Read this before planning, drafting, or giving advice about his work or racing logistics.",
     inputSchema: z.object({
       scope: z.enum(['general', 'planning', 'brief', 'training', 'money',
-        'outreach_client', 'outreach_job', 'outreach_sponsor']).optional(),
+        'outreach_client', 'outreach_job', 'outreach_sponsor', 'content']).optional(),
       include_proposed: z.boolean().default(false),
     }),
     annotations: READ,
@@ -463,7 +476,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
       "Save a durable, specific, actionable learning to Life HQ's shared memory, so the planner, brief and outreach drafter use it too. Good: 'Ivan's site builds take ~1.5x his estimate.' Bad: vague, one-off, or sensitive personal details. Check get_learnings first to avoid duplicates; update instead.",
     inputSchema: z.object({
       scope: z.enum(['general', 'planning', 'brief', 'training', 'money',
-        'outreach_client', 'outreach_job', 'outreach_sponsor']),
+        'outreach_client', 'outreach_job', 'outreach_sponsor', 'content']),
       insight: z.string().min(10).max(500),
       evidence: z.string().max(1000).optional(),
     }),
@@ -571,4 +584,7 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
 
   // ───────── CRM (Waterfall Digital) ─────────
   registerCrmTools(server, supabase)
+
+  // ───────── Content planner ─────────
+  registerContentTools(server, supabase)
 }
