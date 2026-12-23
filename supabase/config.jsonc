@@ -520,6 +520,12 @@
       "import_map": "./functions/daily-brief/deno.json",
       "entrypoint": "./functions/daily-brief/index.ts"
     },
+    "content-plan": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/content-plan/deno.json",
+      "entrypoint": "./functions/content-plan/index.ts"
+    },
     "life-hq": {
       "enabled": true,
       "verify_jwt": false,

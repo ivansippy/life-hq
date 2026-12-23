@@ -586,5 +586,5 @@ export function registerTools(server: McpServer, supabase: SupabaseClient, authH
   registerCrmTools(server, supabase)
 
   // ───────── Content planner ─────────
-  registerContentTools(server, supabase)
+  registerContentTools(server, supabase, authHeader)
 }

@@ -72,10 +72,22 @@ const stats = (rows: Row[]) => ({
   shares_per_view: avg(rows, sharesPerView),
 })
 
-export function registerContentTools(server: McpServer, supabase: SupabaseClient) {
+export function registerContentTools(server: McpServer, supabase: SupabaseClient, authHeader: string) {
   const must = <T>(res: { data: T | null; error: { message: string } | null }): T => {
     if (res.error) throw new Error(res.error.message)
     return res.data as T
+  }
+
+  // Runs the content-plan function as Ivan, passing Claude's login token through
+  const runPlanner = async (mode: 'week' | 'month') => {
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/content-plan`, {
+      method: 'POST',
+      headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, today: denverToday() }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.error ?? `content-plan returned ${res.status}`)
+    return body
   }
 
   const planFor = async (ym: string) =>
@@ -159,7 +171,8 @@ export function registerContentTools(server: McpServer, supabase: SupabaseClient
     description:
       "Create or update a month's content plan. New plans start as draft. Only set status 'approved' when Ivan clearly " +
       "says to approve the month in this conversation; never on your own judgment. Approving moves the plan's idea posts " +
-      "that have film_by and post_on to planned, which creates their edit and post tasks. Use 'archived' for an old month.",
+      "that have film_by and post_on to planned, which creates their edit and post tasks, then plans the shots for the " +
+      "next 14 days. Use 'archived' for an old month.",
     inputSchema: z.object({
       month: MonthStr,
       direction: z.string().max(4000).optional().describe('What this month is about and the tone'),
@@ -185,13 +198,28 @@ export function registerContentTools(server: McpServer, supabase: SupabaseClient
       if (ready.length) {
         must(await supabase.from('posts').update({ status: 'planned' }).in('id', ready.map((p) => p.id)).select('id'))
       }
+      let shots: unknown
+      try {
+        shots = await runPlanner('week')
+      } catch (e) {
+        shots = { error: `Approved, but planning shots failed: ${(e as Error).message}. Run plan_content with mode week.` }
+      }
       approved = {
         moved_to_planned: ready.map((p) => p.title),
         left_as_idea_need_dates: ideas.filter((p) => !(p.film_by && p.post_on)).map((p) => ({ id: p.id, title: p.title })),
+        shots,
       }
     }
     return ok({ plan, created: !existing, approved })
   })
+
+  server.registerTool('plan_content', {
+    description:
+      "Run the content planner now. week: writes shots for approved posts filming in the next 14 days plus everyday " +
+      "clips, and puts them on days that fit training, races and trips (captured, skipped and pinned shots are never " +
+      "touched). month: drafts next month's plan and idea posts if that month has no plan yet. Both are safe to run twice.",
+    inputSchema: z.object({ mode: z.enum(['week', 'month']) }),
+  }, async ({ mode }) => ok(await runPlanner(mode)))
 
   // ───────── Posts ─────────
 

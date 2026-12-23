@@ -15,7 +15,7 @@ export type IcuWellness = {
   sportInfo?: { type: string; eftp?: number | null }[]
 }
 
-export type TrainingDay = { load: number; race: boolean }
+export type TrainingDay = { load: number; race: boolean; workouts: string[] }
 
 /** Planned training per day from intervals.icu. Returns an empty map on any failure. */
 export async function trainingByDay(oldest: string, newest: string) {
@@ -32,9 +32,10 @@ export async function trainingByDay(oldest: string, newest: string) {
     if (!res.ok) return out
     for (const e of await res.json()) {
       const date = String(e.start_date_local).slice(0, 10)
-      const day = out.get(date) ?? { load: 0, race: false }
+      const day = out.get(date) ?? { load: 0, race: false, workouts: [] }
       if (e.category === 'WORKOUT') day.load += e.icu_training_load ?? 0
       if (String(e.category).startsWith('RACE')) day.race = true
+      if (e.category === 'WORKOUT' || String(e.category).startsWith('RACE')) day.workouts.push(String(e.name ?? e.category))
       out.set(date, day)
     }
   } catch {
