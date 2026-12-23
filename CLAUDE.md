@@ -22,6 +22,9 @@ It's also a learning project: Ivan built most of this step by step and wants to 
 - **Nothing ever auto-sends email or messages.** AI only drafts; Ivan reviews and sends.
 - **Weekly review applies learnings directly** (status `active`), and the Monday brief tells him what changed. He undoes anything wrong via Claude.
 - **Training always comes first.** Never schedule work over training or suggest moving rides.
+- **Shots are not tasks, and filming never uses work hours.**
+- **No auto publishing to Instagram.** The app plans, reminds and drafts captions; Ivan posts.
+- **Nothing is scheduled until I approve the month.** A drafted content plan holds `idea` posts with no tasks or shots until it is approved.
 
 ---
 
@@ -57,21 +60,21 @@ src/
     styles.ts              shared class names: cx(), surface, buttonClass(), fieldClass, badgeClass(), label()
     useToday.ts            live local date hook (visibilitychange + 60s tick)
   pages/
-    Today.tsx              brief, workout, money, next trip, deliverables, Plan my week, tasks
+    Today.tsx              brief, Film today card, workout, money, next trip, deliverables, Plan my week, tasks
     Work.tsx               business hub: CRM stats (MRR, open pipeline, won this month, target), tabs via ?tab=: Projects, Clients, Pipeline, Invoices
     ClientDetail.tsx       /clients/:id: contact, lifetime revenue, projects, timeline (+ source lead)
     Outreach.tsx           lead pipeline by track (client / job / sponsor)
     Money.tsx              month income/expenses vs target
-    Sponsors.tsx           sponsors + deliverables
+    Sponsors.tsx           tabs via ?tab=: Sponsors (sponsors + deliverables), Content (ContentPlanner: month plan, Approve, posts, Plan shots)
     Trips.tsx              trips + linked expenses + budget
-    Calendar.tsx           week view: tasks, lead outreach, per-day hours, add/edit, live refresh
+    Calendar.tsx           week view: tasks, shots (no hours), lead outreach, per-day hours, add/edit, live refresh
     Settings.tsx           About Me, work hours, password
     OAuthConsent.tsx       OAuth consent screen for the Claude connector (route outside Layout)
   components/
     Layout.tsx             header nav + mobile bottom tabs, ErrorBoundary around <Outlet/>
     Crash.tsx              error fallback
     ui.tsx                 shared building blocks: Button, IconButton, Input, Select, Textarea, Field, Badge,
-                           Checkbox, Segmented, PageHeader, SectionTitle, Progress, AddButton, Muted, ErrorText
+                           Checkbox (large option), Segmented, PageHeader, SectionTitle, Progress, AddButton, Muted, ErrorText
     Card.tsx               reusable card shell (title, optional link or action, children)
     WorkoutCard, MoneyCard, NextTripCard, DeliverablesCard, BriefCard, InboxCard, PlanButton
     ProjectCard, PlanWithClaude, SponsorCard, TripCard, LeadCard
@@ -84,13 +87,16 @@ supabase/
     _shared/auth.ts        getCaller(): cron (x-cron-secret → service role) or app (user JWT)
     _shared/claude.ts      claudeJSON(): structured-output call to Claude
     _shared/intervals.ts   trainingByDay(), trainingSnapshot()
-    _shared/scheduler.ts   pure EDF scheduler: buildSchedule(), addDays(), isWeekend()
+    _shared/scheduler.ts   pure EDF scheduler: buildSchedule(), addDays(), isWeekend(); honors tasks.not_before (tests: scheduler_test.ts)
+    _shared/content.ts     pure content rules: allowed() per day context and training load, placeShots(), shapeMonth(), cleanShots() (tests: content_test.ts)
     _shared/learnings.ts   learningsFor(): active learnings by scope for prompts
     todays-workout/        workout + fitness/fatigue/form/eFTP for a date
     plan-project/          Claude breaks a project description into tasks (uses 'planning' learnings)
     plan-schedule/         places open estimated tasks on days (app + cron)
-    daily-brief/           Claude morning brief, saved to `briefs` (app + cron)
+    daily-brief/           Claude morning brief, saved to `briefs` (app + cron); `content` line, next month's plan reminder from the 28th
     outreach-research/     web search research → drafted leads per track (app + cron)
+    content-plan/          {mode}: month drafts next month's plan + idea posts; week writes and places shots for
+                           approved posts (next 14 days) plus everyday clips (next 7); roll moves missed shots (app + cron)
     life-hq/               remote MCP server for Claude (OAuth), tools in tools.ts + crm_tools.ts
 ```
 
@@ -103,7 +109,7 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | Table | Purpose / key columns |
 |---|---|
 | `settings` | one row per user: `about_me`, `weekday_minutes` (240), `weekend_minutes` (120), `monthly_target` (4000), `client_icp`, `job_icp`, `sponsor_icp` |
-| `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `invoice_id` / `deal_id` (chase tasks from crm_daily, cascade; closed by the invoice/deal triggers), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
+| `tasks` | `title`, `area` (racing/work), `project_id`, `deliverable_id` (unique, cascade), `post_id` (cascade) + `post_step` (edit/post, unique per post), `not_before` (scheduler won't place earlier), `invoice_id` / `deal_id` (chase tasks from crm_daily, cascade; closed by the invoice/deal triggers), `scheduled_for`, `due_date`, `est_minutes`, `done`, `pinned`, `at_risk` |
 | `clients` | `name`, `status` (prospect/active/past), `contact_name`, `email`, `phone`, `industry`, `source_lead_id` (unique, set null), `notes`, `updated_at`. Convert a lead with `rpc('convert_lead_to_client')` (security invoker, idempotent, marks the lead won, links by name if a client already exists). |
 | `interactions` | client timeline: exactly one of `client_id` / `lead_id` (cascade), `type` (email/call/meeting/note), `date`, `summary`. A client page shows its own entries plus its source lead's. |
 | `services` | catalog: `name`, `kind` (one_time/recurring/hourly), `price`, `price_is_from` ("$1,500+"), `follow_on_service_id` (retainer offered when a project for this service is done), `active`, `sort`. Seeded in the phase 2 migration. |
@@ -111,9 +117,11 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `retainers` | `client_id` (cascade), `service_id`, `monthly_amount`, `start_date`, `status` (active/paused/cancelled), `next_bill_date`. MRR = sum of active `monthly_amount`. |
 | `invoices` | `number` (WD-0001, set by trigger `invoice_before`), `client_id` (cascade), `project_id` / `retainer_id` (set null), `amount`, `issued_on`, `due_date`, `status` (draft/sent/paid/overdue; a sent invoice past due flips to overdue in the trigger and in crm_daily), `sent_on`, `paid_on`, `account`, `income_id`, `memo`. Trigger `invoice_paid`: paid inserts one client income row and stores its id; leaving paid deletes that row; edits to a paid invoice update it. Nothing emails clients: "Open in email" is a mailto draft. |
 | `projects` | `service_id` (set null), `client_id` (nullable, set null: deleting a client keeps its projects), `name`, `deadline`, `quoted_amount`, `status` (active/done/paused) |
-| `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end` |
+| `sponsors` | `name`, `support_type` (cash/product/both), `cash_value`, `product_value`, `contract_end`, `content_brief` (what the sponsor wants in content; filled by Claude from contracts and emails) |
 | `deliverables` | `sponsor_id` (cascade), `type` (post/story/video/appearance/report), `due_date`, `status` (todo/drafted/done), `notes` |
-| `posts` | `deliverable_id` (set null), `platform`, `caption`, `scheduled_at`, `status` |
+| `content_plans` | one per month: `month` (day 1, unique), `direction`, `formats` jsonb, `rules` text[], `status` (draft/approved/archived), `review` |
+| `posts` | content planner posts: `plan_id`, `sponsor_id` (from the deliverable), `deliverable_id` (unique; post/story/video only, `post_on` ≤ its due date), `title`, `kind` (reel/carousel/photo/story), `format`, `hook`, `concept`, `ending`, `caption`, `film_by` < `post_on`, `status` (idea/planned/filmed/edited/posted/skipped), `hold_reason`, `at_risk`, `posted_on`, `url`, views/likes/comments/shares/saves, `avg_watch_seconds`. `platform` defaults to instagram; `scheduled_at` is unused. |
+| `shots` | `post_id` (cascade; null = everyday clip), `description`, `tip`, `context` (home/training/work/travel/race/outdoors/any), `shoot_from`, `shoot_by`, `scheduled_for`, `sort`, `pinned` (planner won't move it), `status` (todo/captured/skipped), `captured_at`. Not tasks: no minutes, never in work hours. |
 | `income` | `source_type` (sponsor/client/job/other), `sponsor_id`, `client_id`, `amount`, `received_on`, `account` (racing/personal, null on older rows); check keeps FKs consistent with type |
 | `expenses` | `trip_id` (set null), `memo` (not null), `category`, `amount`, `spent_on`, `account` (racing/personal) |
 | `account_balances` | balance checkpoints: `account` (racing/personal), `balance`, `note`, `created_at`. Current balance = latest checkpoint + income − expenses for that account with `created_at` after it (`lib/accounts.ts`, `get_money`). Adjusting inserts a new row; history is kept. |
@@ -121,7 +129,7 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 | `day_hours` | per-day work hours that override the settings defaults: `date` (unique per user), `minutes`, `note`. Set on the Calendar, read by plan-schedule (training cuts still apply). In the `supabase_realtime` publication with `tasks` and `leads`. |
 | `briefs` | `brief_date`, `content` jsonb; unique (user_id, brief_date) |
 | `inbox_items` | important emails posted by the "Life HQ inbox sweep" scheduled Claude task (5:47am, 12:47pm Denver): `gmail_thread_id` (unique per user), sender, `subject`, `received_at`, `summary`, `why`, `priority` (high/normal), `category`, `draft_body`, `draft_url`, `thread_url`, `needs_decision`, `status` (open/done/dismissed). Shown by InboxCard on Today. |
-| `learnings` | shared memory (live since 2026-12-17, no seed rows yet): `scope` (general/planning/brief/training/money/outreach_client/outreach_job/outreach_sponsor), `insight`, `evidence`, `source` (manual/claude_app/weekly_review), `status` (proposed/active/archived), `updated_at` |
+| `learnings` | shared memory (live since 2026-12-17, no seed rows yet): `scope` (general/planning/brief/training/money/content/outreach_client/outreach_job/outreach_sponsor), `insight`, `evidence`, `source` (manual/claude_app/weekly_review), `status` (proposed/active/archived), `updated_at` |
 | `leads` | `track` (client/job/sponsor), `name`, contact fields, `url`, `why`, `source_urls` text[], `draft_subject/body`, `status` (new/drafted/sent/replied/won/passed), `follow_up_on`; unique index (user_id, track, lower(name)) |
 
 **Planned, not yet in the live DB (as of 2026-12-17):**
@@ -131,7 +139,8 @@ Schema changes so far were applied **by hand in the SQL Editor**, so there are n
 
 **Triggers (live)**
 - `deliverable_created` (after insert on deliverables): creates a matching task (est by type; appearances pinned to due date).
-- `deliverable_updated` (after update on deliverables): syncs due date and done to the task.
+- `deliverable_updated` (after update on deliverables): syncs due date and done to the task (due date only when the task isn't owned by a post).
+- Content planner (`20261223120000_content_planner.sql`): `post_before` validates and fills a post; `post_tasks` makes or updates the Edit (due post_on - 1, not_before film_by) and Post (pinned to post_on) tasks for planned posts, adopting the deliverable's task as the post step, and removes or hands back tasks when a post is held, skipped or an idea; `post_delete` hands the deliverable task back; `task_to_post` moves the post to edited/posted when its tasks are done (and back); `shot_to_post` marks a post filmed when all its shots are captured (edit not_before = today) and back.
 - `task_updated` (after update of done on tasks): syncs done back to the deliverable. `is distinct from` guards prevent loops.
 
 ---
@@ -162,11 +171,14 @@ The CLI asks for confirmation before deploying to production; in agent runs, ask
 | `crm-daily` | `20 11 * * *` | SQL `public.crm_daily()` (security definer, not callable by users): retainer draft invoices (due +14 days, next_bill_date +1 month), sent past due → overdue, 15 min chase tasks for overdue invoices and open deals past expected close. Runs before morning-plan so the tasks get scheduled. |
 | `morning-plan` | `30 11 * * *` | plan-schedule |
 | `morning-brief` | `40 11 * * *` | daily-brief |
+| `content-month` | `0 10 24 * *` | content-plan `{mode:"month"}` (draft only) |
+| `content-week` | `0 1 * * 1` | content-plan `{mode:"week"}` (Sunday evening Denver) |
+| `content-roll` | `15 11 * * *` | content-plan `{mode:"roll"}` |
 | `weekly-review` | `0 3 * * 1` | weekly-review (Sunday 8pm Denver). **Planned: job, function and code don't exist yet.** |
 
 Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role key, which **bypasses RLS**, so every query on that path must filter `.eq('user_id', userId)`.
 
-**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `set_account_balance`, `replan_schedule`, `get_day_hours`, `set_day_hours`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`, and the CRM tools in `crm_tools.ts`: `list_clients`, `get_client`, `log_interaction`, `convert_lead_to_client`, `list_deals`, `create_deal`, `update_deal`, `list_retainers`, `get_pipeline_summary`, `list_invoices`, `create_invoice` (draft only), `mark_invoice_paid` (income via trigger). No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
+**MCP connector (`life-hq`)**: Supabase OAuth 2.1 server is on (authorization path `/oauth/consent`, dynamic client registration on). Claude is registered manually as a public client with redirect `https://claude.ai/api/mcp/auth_callback`. Tools: `get_profile`, `get_today`, `list_tasks`, `list_projects`, `list_sponsors`, `get_money`, `list_trips`, `update_profile`, `create_project`, `add_tasks`, `update_task`, `add_deliverable`, `log_income`, `log_expense`, `set_account_balance`, `replan_schedule`, `get_day_hours`, `set_day_hours`, `list_leads`, `update_lead`, `get_learnings`, `add_learning`, `update_learning`, `list_inbox_items`, `save_inbox_items`, `resolve_inbox_items`, and the CRM tools in `crm_tools.ts`: `list_clients`, `get_client`, `log_interaction`, `convert_lead_to_client`, `list_deals`, `create_deal`, `update_deal`, `list_retainers`, `get_pipeline_summary`, `list_invoices`, `create_invoice` (draft only), `mark_invoice_paid` (income via trigger), and the content tools in `content_tools.ts`: `get_content_plan`, `save_content_plan` (approving plans the week's shots), `plan_content`, `save_posts`, `update_post`, `list_shots`, `update_shot`, `get_content_review`, `add_sponsor`, `update_sponsor`. `get_today` also returns `shots_to_film`, `posts_today`, `at_risk_posts`. No delete tools on purpose. **The inbox sweep scheduled task calls the three inbox tools by exact name and field names: never rename them.**
 
 ---
 
@@ -206,7 +218,7 @@ Cron calls send header `x-cron-secret`; `getCaller()` then uses the service role
 3. ~~**Lint clean.**~~ Done 2026-12-21: `npx eslint .` reports nothing. Pages load data as `fetchData().then(apply)` (fetch returns data, apply sets state) to satisfy `set-state-in-effect`; keep that pattern. The one remaining `any` is the `Row` type in `life-hq/crm_tools.ts`, to go with generated types (item 4).
 4. **Generated types.** `npx supabase gen types typescript --project-id wbxcrfdrslbpvufpzzvf > src/lib/database.types.ts`, type the Supabase client, and remove `as unknown as` casts.
 5. **Small cleanups:** add the time chips to ProjectCard completions too. (Monthly target now comes from `settings.monthly_target`, editable in Settings.)
-6. **Tests for the pure scheduler.** `deno test` for `_shared/scheduler.ts` (EDF ordering, big-task rule, at-risk flagging, weekend capacity).
+6. ~~**Tests for the pure scheduler.**~~ Done 2026-12-23: `_shared/scheduler_test.ts` and `content_test.ts`, run with `npx -y deno@2 test` in `_shared`.
 7. **TrainingPeaks gap.** Coach Rotem's planned workouts live in TrainingPeaks, which has no personal API. Find out if Ivan has TrainingPeaks Premium Calendar Sync into intervals.icu; otherwise propose options. Don't use cookie-scraping tools.
 8. **Custom SMTP (optional).** Free-tier Supabase can't edit email templates without custom SMTP. Resend on waterfalldigital.co would unlock templates and remove the auth email rate limit.
 9. **In-app chat agent (later).** A chat box in Life HQ where Claude uses tools over the user's data, reusing the MCP tool logic.

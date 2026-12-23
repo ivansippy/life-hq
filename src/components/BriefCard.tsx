@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RotateCw } from 'lucide-react'
+import { Camera, RotateCw } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import Card from './Card'
 import { Button, ErrorText, Muted } from './ui'
@@ -10,6 +10,8 @@ type Brief = {
   priorities: { task: string; why: string }[]
   heads_up: string[]
   money: string
+  /** Added with the content planner; older briefs don't have it */
+  content?: string
   closer: string
 }
 
@@ -87,6 +89,13 @@ export default function BriefCard({ today }: { today: string }) {
                 </li>
               ))}
             </ul>
+          )}
+
+          {brief.content && (
+            <p className="flex gap-3 text-sm leading-relaxed text-zinc-300">
+              <Camera className="mt-0.5 size-4 shrink-0 text-zinc-500" />
+              {brief.content}
+            </p>
           )}
 
           <div className="space-y-1 border-t border-white/[0.06] pt-3 text-sm leading-relaxed">
