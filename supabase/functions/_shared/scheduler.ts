@@ -1,4 +1,11 @@
-export type SchedTask = { id: string; est_minutes: number; due_date: string | null; created_at: string }
+export type SchedTask = {
+  id: string
+  est_minutes: number
+  due_date: string | null
+  created_at: string
+  /** Earliest day the task may go on, e.g. editing can't start before the footage exists */
+  not_before?: string | null
+}
 export type Day = { date: string; capacity: number }
 export type Placement = { id: string; scheduled_for: string | null; at_risk: boolean }
 
@@ -23,13 +30,20 @@ export function buildSchedule(tasks: SchedTask[], days: Day[]): Placement[] {
       a.created_at.localeCompare(b.created_at),
   )
 
+  const lastDay = days.length ? days[days.length - 1].date : null
+
   return sorted.map((t) => {
     const slot = days.find((d) => {
+      if (t.not_before && d.date < t.not_before) return false
       const left = remaining.get(d.date)!
       // Fits, or it's a big task and this day is still completely empty
       return left >= t.est_minutes || (left === d.capacity && left > 0)
     })
-    if (!slot) return { id: t.id, scheduled_for: null, at_risk: t.due_date !== null }
+    if (!slot) {
+      // Not time yet: its first allowed day is past the window, so it isn't late
+      const notYet = !!t.not_before && lastDay !== null && t.not_before > lastDay
+      return { id: t.id, scheduled_for: null, at_risk: t.due_date !== null && !notYet }
+    }
 
     remaining.set(slot.date, remaining.get(slot.date)! - t.est_minutes)
     return {

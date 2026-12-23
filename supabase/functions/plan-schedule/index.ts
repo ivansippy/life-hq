@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
     supabase.from('settings').select('weekday_minutes, weekend_minutes').eq('user_id', userId).single(),
     supabase
       .from('tasks')
-      .select('id, est_minutes, due_date, created_at, pinned, scheduled_for')
+      .select('id, est_minutes, due_date, created_at, pinned, scheduled_for, not_before')
       .eq('user_id', userId)
       .eq('done', false)
       .not('est_minutes', 'is', null),
